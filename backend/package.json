@@ -13,6 +13,7 @@
     "vendors:backfill:dry-run": "node scripts/vendorBackfill.js --dry-run",
     "migrate:product-variations": "node scripts/migrateProductVariations.js",
     "migrate:product-variations:dry-run": "node scripts/migrateProductVariations.js --dry-run",
+    "test:integration:smsGateway": "node test/integration/smsGateway.test.mjs",
     "test:integration:stock": "node --test test/integration/stockAdjustmentTransaction.test.mjs",
     "test:integration:phase5": "node --test test/integration/phase5AutomaticLedger.test.mjs",
     "test:integration:stockReports": "node --test test/integration/stockMovementSummary.test.mjs",

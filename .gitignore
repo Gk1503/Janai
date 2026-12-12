@@ -8,3 +8,7 @@
 *.njsproj
 *.sln
 *.sw?
+
+# Dependencies and secrets
+node_modules/
+.env

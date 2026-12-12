@@ -23,9 +23,11 @@ import { assertOwnerNotUsingDefaultPassword, assertSecureConfig } from './config
 import { legacyEmailIndexPresent } from './config/userIndexes.js';
 import { legacyMobileIndexPresent } from './config/loginOtpIndexes.js';
 import { ensureDefaultCategories } from './config/defaultCategories.js';
+import { mountSmsGateway, startSmsGatewayJobs } from './smsGateway/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 const app = express();
+mountSmsGateway(app);
 app.use(cors());
 // Default body limit (100kb) is too small for products with several base64-encoded
 // images; 15mb comfortably covers up to 8 compressed images.
@@ -50,7 +52,7 @@ app.use('/api/stock', stockRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-const port = process.env.PORT || 5000;
+const port = process.env.PORT || 5002;
 
 try {
   assertSecureConfig();
@@ -76,6 +78,7 @@ connectDB()
   .then(warnAboutLegacyMobileIndex)
   .then(ensureDefaultCategories)
   .then(() => app.listen(port, () => console.log(`Server running on port ${port}`)))
+  .then(startSmsGatewayJobs)
   .catch((error) => {
     if (error.message?.startsWith('Insecure production configuration')) {
       console.error(error.message);
