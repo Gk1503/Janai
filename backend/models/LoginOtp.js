@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 // Two independent OTP flows share this collection: a customer signing in, and a delivery staff member
 // signing in. `purpose` keeps them from ever being interchangeable — a code sent for one can never
 // verify the other, even if both happen to use the same mobile number.
-export const OTP_PURPOSES = { CUSTOMER_LOGIN: 'customer_login', DELIVERY_LOGIN: 'delivery_login' };
+export const OTP_PURPOSES = { CUSTOMER_LOGIN: 'customer_login', DELIVERY_LOGIN: 'delivery_login', REGISTER: 'register' };
 
 // Maps a (mobile, purpose) pair to the otp_id returned by the SMS gateway, so the code can be verified
 // later. See config/loginOtpIndexes.js for the one-off migration this compound index needs on a

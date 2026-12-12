@@ -2,7 +2,8 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { PERMISSION_LIST, ROLE_PRESETS, validatePermissionSet } from '../config/permissions.js';
-import { register } from '../controllers/authController.js';
+import { register, sendRegisterOtp } from '../controllers/otpController.js';
+import LoginOtp from '../models/LoginOtp.js';
 import { toStaffDTO } from '../controllers/staffController.js';
 import { requireOwner } from '../middleware/auth.js';
 import User from '../models/User.js';
@@ -155,81 +156,75 @@ function run(handler, body) {
   });
 }
 
-const validBody = (overrides = {}) => ({ firstName: 'A', lastName: 'B', phone: '9876543210', password: 'longenough1', confirmPassword: 'longenough1', ...overrides });
 
-describe('customer registration (email optional)', () => {
-  const originals = { exists: User.exists, create: User.create };
+describe('customer registration (verified by SMS code, no password)', () => {
+  const originals = { exists: User.exists, create: User.create, findOne: User.findOne, record: LoginOtp.findOne, fetch: global.fetch };
+  const env = { url: process.env.SMS_GATEWAY_URL, key: process.env.SMS_GATEWAY_KEY };
   let createdPayload = null;
+  let otpUsedUp = false;
 
-  afterEach(() => Object.assign(User, originals));
+  afterEach(() => {
+    Object.assign(User, { exists: originals.exists, create: originals.create, findOne: originals.findOne });
+    LoginOtp.findOne = originals.record;
+    global.fetch = originals.fetch;
+    process.env.SMS_GATEWAY_URL = env.url ?? '';
+    process.env.SMS_GATEWAY_KEY = env.key ?? '';
+  });
 
-  function stub({ exists = false } = {}) {
+  function stub({ emailTaken = false, existing = null, valid = true } = {}) {
     createdPayload = null;
-    User.exists = async () => exists;
+    otpUsedUp = false;
+    process.env.SMS_GATEWAY_URL = 'http://gateway.test';
+    process.env.SMS_GATEWAY_KEY = 'test-key';
+    global.fetch = async () => ({ status: valid ? 200 : 400, json: async () => ({ valid }) });
+    LoginOtp.findOne = async () => ({ otpId: 'gw-otp', expiresAt: new Date(Date.now() + 60_000), deleteOne: async () => { otpUsedUp = true; } });
+    User.findOne = async () => existing;
+    User.exists = async () => emailTaken;
     User.create = async (payload) => {
       createdPayload = payload;
       return { id: 'new-user-1', toSafeJSON: () => ({ _id: 'new-user-1', ...payload, password: undefined }) };
     };
   }
 
-  it('registers successfully with no email at all, and never stores an empty-string email', async () => {
+  const body = (extra = {}) => ({ firstName: 'A', lastName: 'B', mobile: '9876500000', otp: '1234', ...extra });
+
+  it('creates the account after a valid code, with a random password and no empty email', async () => {
     stub();
-    const result = await run(register, validBody());
+    const result = await run(register, body());
     assert.equal(result.status, 201);
-    assert.ok(!('email' in createdPayload), 'email key must be omitted from the create payload, not sent as an empty string');
-    assert.equal(result.body.user.email, undefined);
     assert.ok(result.body.token);
+    assert.equal(createdPayload.phone, '9876500000');
+    assert.equal(createdPayload.password.length, 64);
+    assert.ok(!('email' in createdPayload));
+    assert.equal(createdPayload.role, undefined);
   });
 
-  it('still registers successfully with a valid email, unchanged from before', async () => {
-    stub();
-    const result = await run(register, validBody({ email: ' A.User@Example.com ' }));
-    assert.equal(result.status, 201);
-    // The controller trims and passes the email through to User.create() as before; lowercasing is the
-    // schema's job (email: { lowercase: true }), which this stub bypasses, so it isn't re-asserted here.
-    assert.equal(createdPayload.email, 'A.User@Example.com');
-  });
-
-  it('rejects an invalid email format without ever touching the database', async () => {
-    stub();
-    const result = await run(register, validBody({ email: 'not-an-email' }));
-    assert.equal(result.status, 400);
+  it('creates nothing when the code is wrong or missing', async () => {
+    stub({ valid: false });
+    assert.equal((await run(register, body())).status, 401);
+    assert.equal((await run(register, body({ otp: undefined }))).status, 400);
     assert.equal(createdPayload, null);
   });
 
-  it('rejects a duplicate email with 409, but skips the uniqueness check entirely when no email is given', async () => {
-    stub({ exists: true });
-    const withEmail = await run(register, validBody({ email: 'taken@example.com' }));
-    assert.equal(withEmail.status, 409);
-    const withoutEmail = await run(register, validBody());
-    assert.equal(withoutEmail.status, 201); // User.exists stubbed to true is irrelevant with no email to check
+  it('refuses a mobile number that already has an account, both when sending and verifying', async () => {
+    stub({ existing: { _id: 'u1' } });
+    assert.equal((await run(register, body())).status, 409);
+    assert.equal((await run(sendRegisterOtp, { mobile: '9876500000' })).status, 409);
+    assert.equal(createdPayload, null);
   });
 
-  it('still requires first name, last name, phone and password (email is the only field that became optional)', async () => {
+  it('rejects missing names or a bad email without using up the code', async () => {
     stub();
-    for (const missing of ['firstName', 'lastName', 'phone', 'password']) {
-      const body = validBody();
-      delete body[missing];
-      const result = await run(register, body);
-      assert.equal(result.status, 400, `missing ${missing} should still 400`);
+    for (const bad of [{ firstName: '' }, { lastName: undefined }, { email: 'not-an-email' }]) {
+      assert.equal((await run(register, body(bad))).status, 400);
     }
+    assert.equal(otpUsedUp, false);
     assert.equal(createdPayload, null);
   });
 
-  it('still enforces minimum password length and matching confirmation, unchanged', async () => {
-    stub();
-    const short = await run(register, validBody({ password: 'short', confirmPassword: 'short' }));
-    assert.equal(short.status, 400);
-    const mismatch = await run(register, validBody({ confirmPassword: 'different1' }));
-    assert.equal(mismatch.status, 400);
+  it('rejects a duplicate email', async () => {
+    stub({ emailTaken: true });
+    assert.equal((await run(register, body({ email: 'taken@example.com' }))).status, 409);
     assert.equal(createdPayload, null);
-  });
-
-  it('duplicate mobile numbers are not restricted by this change (pre-existing, unchanged behaviour)', async () => {
-    stub();
-    const first = await run(register, validBody({ phone: '9876500000' }));
-    const second = await run(register, validBody({ phone: '9876500000' }));
-    assert.equal(first.status, 201);
-    assert.equal(second.status, 201); // register() has never checked phone uniqueness; this test pins that down
   });
 });

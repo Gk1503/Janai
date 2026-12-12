@@ -1,14 +1,17 @@
 import { Router } from 'express';
-import { addAddress, adminLogin, changePassword, login, me, register, removeAddress, updateProfile } from '../controllers/authController.js';
+import { addAddress, adminLogin, changePassword, me, removeAddress, updateProfile } from '../controllers/authController.js';
 import {
-  resendDeliveryOtp, resendLoginOtp, sendDeliveryOtp, sendLoginOtp, verifyDeliveryOtp, verifyLoginOtp,
+  register, resendDeliveryOtp, resendLoginOtp, resendRegisterOtp, sendDeliveryOtp, sendLoginOtp, sendRegisterOtp,
+  verifyDeliveryOtp, verifyLoginOtp,
 } from '../controllers/otpController.js';
 import { requireAuth, requireAuthAllowingPasswordChange } from '../middleware/auth.js';
 import { adminLoginLimiter } from '../utils/loginRateLimit.js';
 
 const router = Router();
+// Customers have no password: registration and sign-in are both verified by an SMS code.
+router.post('/send-register-otp', sendRegisterOtp);
+router.post('/resend-register-otp', resendRegisterOtp);
 router.post('/register', register);
-router.post('/login', login);
 router.post('/admin-login', adminLoginLimiter, adminLogin);
 router.post('/send-login-otp', sendLoginOtp);
 router.post('/verify-login-otp', verifyLoginOtp);

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import LoginOtp, { OTP_PURPOSES } from '../models/LoginOtp.js';
 import User from '../models/User.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -47,7 +48,7 @@ function requestState(purpose, mobile) {
 async function callGateway(path, body, method = 'POST') {
   const { SMS_GATEWAY_URL: baseUrl, SMS_GATEWAY_KEY: apiKey } = process.env;
   if (!baseUrl || !apiKey) {
-    const error = new Error('SMS login is not configured yet. Please use email and password or contact support.');
+    const error = new Error('SMS login is not configured yet. Please contact support.');
     error.statusCode = 503;
     throw error;
   }
@@ -92,7 +93,7 @@ function findEligibleDeliveryStaff(mobile) {
   return User.findOne({ role: 'staff', isActive: true, phone: { $in: phoneVariants(mobile) }, permissions: 'delivery:view' });
 }
 
-async function eligibleMobile(req, res, { findAccount, notFoundMessage }) {
+async function eligibleMobile(req, res, { findAccount, notFoundMessage, notFoundStatus = 404 }) {
   const mobile = normalizeMobile(req.body.mobile);
   if (!mobile) {
     res.status(400).json({ message: 'Enter a valid 10-digit Indian mobile number.' });
@@ -100,7 +101,7 @@ async function eligibleMobile(req, res, { findAccount, notFoundMessage }) {
   }
   const user = await findAccount(mobile);
   if (!user) {
-    res.status(404).json({ message: notFoundMessage });
+    res.status(notFoundStatus).json({ message: notFoundMessage });
     return null;
   }
   return { mobile, user };
@@ -130,9 +131,9 @@ async function issueOtp(mobile, purpose, message) {
   );
 }
 
-function makeSendOtp({ purpose, findAccount, notFoundMessage, message, successMessage }) {
+function makeSendOtp({ purpose, findAccount, notFoundMessage, notFoundStatus, message, successMessage }) {
   return asyncHandler(async (req, res) => {
-    const result = await eligibleMobile(req, res, { findAccount, notFoundMessage });
+    const result = await eligibleMobile(req, res, { findAccount, notFoundMessage, notFoundStatus });
     if (!result) return;
     const { mobile } = result;
     const rate = requestState(purpose, mobile);
@@ -151,9 +152,9 @@ function makeSendOtp({ purpose, findAccount, notFoundMessage, message, successMe
   });
 }
 
-function makeResendOtp({ purpose, findAccount, notFoundMessage, message }) {
+function makeResendOtp({ purpose, findAccount, notFoundMessage, notFoundStatus, message }) {
   return asyncHandler(async (req, res) => {
-    const result = await eligibleMobile(req, res, { findAccount, notFoundMessage });
+    const result = await eligibleMobile(req, res, { findAccount, notFoundMessage, notFoundStatus });
     if (!result) return;
     const { mobile } = result;
     const rate = requestState(purpose, mobile);
@@ -171,14 +172,17 @@ function makeResendOtp({ purpose, findAccount, notFoundMessage, message }) {
   });
 }
 
-function makeVerifyOtp({ purpose, findAccount, notFoundMessage, onVerified }) {
+function makeVerifyOtp({ purpose, findAccount, notFoundMessage, notFoundStatus = 404, validate, onVerified }) {
   return asyncHandler(async (req, res) => {
+    // Checked before the code is used up, so a form mistake does not cost the customer their OTP.
+    const invalid = validate?.(req.body);
+    if (invalid) return res.status(400).json({ message: invalid });
     const mobile = normalizeMobile(req.body.mobile);
     const otp = typeof req.body.otp === 'string' ? req.body.otp.trim() : '';
     if (!mobile) return res.status(400).json({ message: 'Enter a valid 10-digit Indian mobile number.' });
     if (otp.length !== OTP_LENGTH || !/^\d+$/.test(otp)) return res.status(400).json({ message: `Enter the ${OTP_LENGTH}-digit OTP.` });
     const user = await findAccount(mobile);
-    if (!user) return res.status(404).json({ message: notFoundMessage });
+    if (!user) return res.status(notFoundStatus).json({ message: notFoundMessage });
     const record = await LoginOtp.findOne({ mobile, purpose });
     if (!record || record.expiresAt < new Date()) return res.status(401).json({ message: 'Invalid or expired OTP. Please try again.' });
     const { status, data } = await callGateway('/v1/otp/verify', { otp_id: record.otpId, code: otp });
@@ -187,7 +191,7 @@ function makeVerifyOtp({ purpose, findAccount, notFoundMessage, onVerified }) {
     if (data.valid !== true) return res.status(401).json({ message: 'Invalid or expired OTP. Please try again.' });
     await record.deleteOne();
     requests.delete(rateKey(purpose, mobile));
-    return onVerified(res, user);
+    return onVerified(res, user, { body: req.body, mobile });
   });
 }
 
@@ -250,5 +254,48 @@ export const verifyDeliveryOtp = makeVerifyOtp({
     fresh.lastLoginAt = new Date();
     await fresh.save();
     return sendAuth(res, fresh);
+  },
+});
+
+// Registration: the account is created only after the OTP sent to the mobile number is verified. There
+// is no customer password; one mobile number holds one customer account.
+const ALREADY_REGISTERED = 'An account with this mobile number already exists. Please sign in.';
+const isText = (value) => typeof value === 'string' && value.trim();
+const trimmedEmail = (body) => (typeof body.email === 'string' ? body.email.trim() : '');
+
+function registrationError(body) {
+  if (![body.firstName, body.lastName].every(isText)) return 'Complete all required fields.';
+  const email = trimmedEmail(body);
+  return email && !/^\S+@\S+\.\S+$/.test(email) ? 'Enter a valid email address.' : null;
+}
+
+// Truthy only while the number is still free.
+async function findFreeMobile(mobile) {
+  return (await findRegisteredCustomer(mobile)) ? null : { mobile };
+}
+
+const registration = {
+  purpose: OTP_PURPOSES.REGISTER,
+  findAccount: findFreeMobile,
+  notFoundMessage: ALREADY_REGISTERED,
+  notFoundStatus: 409,
+  message: OTP_MESSAGE,
+};
+
+export const sendRegisterOtp = makeSendOtp({ ...registration, successMessage: 'OTP sent successfully.' });
+
+export const resendRegisterOtp = makeResendOtp(registration);
+
+export const register = makeVerifyOtp({
+  ...registration,
+  validate: registrationError,
+  onVerified: async (res, _account, { body, mobile }) => {
+    const email = trimmedEmail(body);
+    if (email && await User.exists({ email: email.toLowerCase() })) return res.status(409).json({ message: 'An account with this email already exists.' });
+    // The schema requires a password; customers sign in by OTP, so this one is random and never shared.
+    const payload = { firstName: body.firstName, lastName: body.lastName, phone: mobile, password: crypto.randomBytes(32).toString('hex') };
+    // Omitted entirely when not provided, so the email_unique_when_present index never sees it.
+    if (email) payload.email = email;
+    return sendAuth(res, await User.create(payload), 201);
   },
 });

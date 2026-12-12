@@ -4,6 +4,7 @@
 // janai_token) would incorrectly sign that unrelated session out.
 const CREDENTIAL_ENDPOINTS = [
   '/auth/login', '/auth/admin-login', '/auth/register', '/auth/change-password',
+  '/auth/send-register-otp', '/auth/resend-register-otp',
   '/auth/verify-login-otp', '/auth/send-login-otp', '/auth/resend-login-otp',
   '/auth/verify-delivery-otp', '/auth/send-delivery-otp', '/auth/resend-delivery-otp',
 ]
