@@ -166,6 +166,9 @@ h3 { font-size: 16px; }
 .quantity-selector.is-compact button { width: 27px; height: 27px; }
 .quantity-selector.is-compact > span, .quantity-selector.is-compact .quantity-selector-input { font-size: 14px; }
 .add-button { flex: 1; min-height: 36px; padding-inline: 12px; font-size: 14px; }
+.added-label { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--green); font-size: 13px; font-weight: 800; }
+.product-card:not(.is-compact) .deal-stepper { flex: 1; min-width: 0; max-width: 150px; height: 36px; }
+.product-card:not(.is-compact) .deal-stepper button { width: 32px; height: 36px; }
 
 .feature-banners { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding-bottom: 56px; }
 .feature-banner { position: relative; display: flex; min-height: 210px; align-items: center; overflow: hidden; border: 1px solid #dbe9d3; border-radius: var(--radius); background: var(--sage); }

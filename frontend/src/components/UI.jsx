@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Heart, Minus, PackageCheck, Plus, Star, X } from 'lucide-react'
+import { Check, ArrowRight, Heart, Minus, PackageCheck, Plus, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth, useCart, useToast } from '../context/AppContexts'
 
@@ -130,8 +130,11 @@ export function ProductCard({ product, note = '', compact = false }) {
   }
   async function add() {
     if (!user) { toast('Sign in to add products to your cart.', 'error'); return }
-    try { await addItem(product._id, quantity); toast(`${product.name} added to cart.`) } catch (error) { toast(error.response?.data?.message || 'Could not add that product.', 'error') }
+    setPending(quantity)
+    try { await addItem(product._id, quantity); toast(`${product.name} added to cart.`); setQuantity(1) } catch (error) { toast(error.response?.data?.message || 'Could not add that product.', 'error') } finally { setPending(null) }
   }
+  // Once the product is in the cart, both layouts swap their add control for this stepper on the cart quantity.
+  const cartStepper = <div className="deal-stepper" role="group" aria-label={`${product.name} quantity`}><button type="button" aria-label={`Decrease ${product.name} quantity`} disabled={pending !== null} onClick={() => change(shown - 1)}><Minus size={16} /></button><span aria-live="polite">{shown}</span><button type="button" aria-label={`Increase ${product.name} quantity`} disabled={pending !== null || shown >= stock} onClick={() => change(shown + 1)}><Plus size={16} /></button></div>
   function toggleSaved(event) {
     event.preventDefault()
     const current = JSON.parse(localStorage.getItem('janai_wishlist') || '[]')
@@ -141,9 +144,11 @@ export function ProductCard({ product, note = '', compact = false }) {
   }
   return <article className={`product-card${compact ? ' is-compact' : ''}`}><Link to={`/product/${product._id}`} className="product-photo"><ProductImage product={product} /><ProductBadges product={product} /><button type="button" className={`wishlist-button${saved ? ' saved' : ''}`} aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'} onClick={toggleSaved}><Heart size={16} fill={saved ? 'currentColor' : 'none'} /></button></Link><div className="product-card-content"><Link to={`/product/${product._id}`} className="product-name">{product.name}</Link>{compact ? <span className="deal-unit">1 {product.unit}</span> : <div className="product-meta"><span className="product-category">{product.category}</span><span className="product-rating"><Star size={12} fill="currentColor" />{Number(product.rating || 0).toFixed(1)}<span>({product.reviews || 0})</span></span></div>}<p>{note || product.description}</p><PriceTag product={product} />{compact
       ? <div className="product-actions">{shown > 0
-        ? <div className="deal-stepper" role="group" aria-label={`${product.name} quantity`}><button type="button" aria-label={`Decrease ${product.name} quantity`} disabled={pending !== null} onClick={() => change(shown - 1)}><Minus size={16} /></button><span aria-live="polite">{shown}</span><button type="button" aria-label={`Increase ${product.name} quantity`} disabled={pending !== null || shown >= stock} onClick={() => change(shown + 1)}><Plus size={16} /></button></div>
+        ? cartStepper
         : <button className="button button-primary add-button" disabled={stock <= 0 || pending !== null} onClick={() => change(1)} aria-label={stock <= 0 ? `${product.name} is sold out` : `Add ${product.name} to cart`}>{stock <= 0 ? 'Sold out' : 'ADD'}</button>}</div>
-      : <div className="product-actions"><QuantitySelector value={quantity} onChange={setQuantity} max={Math.max(1, product.stock || 99)} compact /><button className="button button-primary add-button" disabled={product.stock === 0} onClick={add} aria-label={product.stock === 0 ? `${product.name} is sold out` : `Add ${product.name} to cart`}>{product.stock === 0 ? 'Sold out' : 'Add'}</button></div>}</div></article>
+      : <div className="product-actions">{inCart > 0
+        ? <><span className="added-label"><Check size={15} />Added</span>{cartStepper}</>
+        : <><QuantitySelector value={quantity} onChange={setQuantity} max={Math.max(1, product.stock || 99)} compact /><button className="button button-primary add-button" disabled={product.stock === 0 || pending !== null} onClick={add} aria-label={product.stock === 0 ? `${product.name} is sold out` : `Add ${product.name} to cart`}>{product.stock === 0 ? 'Sold out' : 'Add'}</button></>}</div>}</div></article>
 }
 
 export function OrderCard({ order }) {
