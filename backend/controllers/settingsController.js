@@ -5,6 +5,7 @@ import {
   normalizeOperatingHours, normalizeOptionalEmail, normalizeOptionalLogo, normalizeOptionalPhone,
   normalizeOrderSettings, normalizePricingRules,
 } from '../utils/settingsValidation.js';
+import { normalizePincodes } from '../utils/deliveryArea.js';
 
 // Upsert-on-read: the first call ever made creates the single canonical document with schema defaults
 // (setDefaultsOnInsert); every call after that returns that same one document. No separate seed step,
@@ -88,6 +89,24 @@ function presentOrderSettings(doc) {
 export const getOrderSettings = asyncHandler(async (req, res) => {
   const settings = await loadSettings();
   res.json({ settings: presentOrderSettings(settings) });
+});
+
+// Public: the storefront checks the customer's pincode before they fill a cart.
+export const getDeliveryArea = asyncHandler(async (req, res) => {
+  const settings = await loadSettings();
+  res.json({ pincodes: settings.serviceablePincodes || [] });
+});
+
+// Owner-only (enforced by requireOwner on the route).
+export const updateDeliveryArea = asyncHandler(async (req, res) => {
+  const pincodes = normalizePincodes(req.body?.pincodes);
+  if (pincodes.error) return res.status(400).json({ message: pincodes.error });
+  const settings = await Settings.findOneAndUpdate(
+    {},
+    { $set: { serviceablePincodes: pincodes.value, updatedBy: req.user._id } },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  res.json({ pincodes: settings.serviceablePincodes, message: 'Delivery pincodes saved.' });
 });
 
 const ORDER_SETTINGS_ALLOWED_FIELDS = ['deliveryEnabled', 'deliveryFee', 'freeDeliveryThreshold', 'minimumOrderValue'];

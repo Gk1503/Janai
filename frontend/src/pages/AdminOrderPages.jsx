@@ -1,3 +1,4 @@
+import { hasPin, mapsPinHref } from '../utils/location'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { CalendarDays, Clock, CreditCard, Eye, IndianRupee, Mail, MapPin, Phone, ReceiptText, Search, ShoppingBag, StickyNote, Truck, User } from 'lucide-react'
@@ -259,6 +260,7 @@ export function OrderDetailsModal({ order, onClose, onStatusChange, busy, readOn
           <DetailRow label="House / Flat">{address.house}</DetailRow>
           <DetailRow label="Street / Area">{address.street}</DetailRow>
           <DetailRow label="Landmark">{address.landmark}</DetailRow>
+          {hasPin(address.location) && <DetailRow label="Map pin"><a href={mapsPinHref(address.location)} target="_blank" rel="noreferrer">Open in Maps</a></DetailRow>}
           <DetailRow label="City / State">{[address.city, address.state].filter(Boolean).join(', ')}</DetailRow>
           <DetailRow label="Pincode">{address.postalCode}</DetailRow>
         </dl>
@@ -405,7 +407,7 @@ function OrderListPage({ kind, view }) {
       </>}
     </section>
 
-    {selected && <OrderDetailsModal order={selected} busy={busyId === selected._id} onClose={() => setSelectedId(null)} onStatusChange={updateStatus} onQuote={saveQuotation} />}
+    {selected && <OrderDetailsModal order={selected} busy={busyId === selected._id} onClose={() => setSelectedId(null)} onStatusChange={updateStatus} />}
   </div>
 }
 
@@ -595,6 +597,6 @@ export function AdminBulkOrdersPage({ view = 'all' }) {
       </>}
     </section>
 
-    {selected && <BulkRequestModal request={selected} busy={busyId === selected._id} onClose={() => setSelectedId(null)} onStatusChange={updateStatus} />}
+    {selected && <BulkRequestModal request={selected} busy={busyId === selected._id} onClose={() => setSelectedId(null)} onStatusChange={updateStatus} onQuote={saveQuotation} />}
   </div>
 }

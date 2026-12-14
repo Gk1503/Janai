@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, CircleUserRound, Heart, Home, Leaf, Menu, Package, Search, ShoppingBag, ShoppingCart, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, CircleUserRound, Home, Leaf, Menu, Package, ShoppingBag, ShoppingCart, X } from 'lucide-react'
 import { useAuth, useCart } from '../context/AppContexts'
 import { DEFAULTS, useBusinessSettings } from '../hooks/useBusinessSettings'
 import { hasPanelAccess, homeRedirectFor } from '../utils/permissions'
+import { SearchBox } from './SearchBox'
+import { CartBar, DeliveryBar } from './StoreBars'
 
 const navItems = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -47,31 +49,27 @@ function Navbar() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [query, setQuery] = useState('')
   const productPage = pathname.startsWith('/product/') || pathname.startsWith('/products/')
   const isHome = pathname === '/'
   const shopPage = pathname === '/shop'
   const title = productPage ? 'Product Details' : pathname.startsWith('/orders/') ? 'Order Details' : titles[pathname] || 'Janai'
-  const submit = (event) => {
-    event.preventDefault()
-    navigate(`/shop${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`)
-  }
   const account = user ? '/profile' : '/login'
 
   return <header className="site-header">
+    <DeliveryBar />
     <div className="mobile-header">
       {isHome ? <button className="icon-button" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={21} /> : <Menu size={21} />}</button> : <button className="icon-button" aria-label="Go back" onClick={() => navigate(-1)}><ArrowLeft size={20} /></button>}
       {isHome ? <Logo className="mobile-logo" /> : <strong className="mobile-page-title">{title}</strong>}
-      {productPage ? <button className="icon-button" aria-label="Save product"><Heart size={19} /></button> : <CartLink />}
+      <CartLink />
     </div>
     <div className="desktop-header page-container">
       <Logo className="desktop-logo" />
       <nav className="desktop-links" aria-label="Main navigation">{navItems.map(({ to, label, end }) => <NavLink key={to} to={to} end={end}>{label}</NavLink>)}<NavLink to="/about">About</NavLink><NavLink to="/contact">Contact</NavLink></nav>
-      <form className="nav-search" onSubmit={submit}><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search produce" aria-label="Search products" /><button aria-label="Submit search"><Search size={15} /></button></form>
+      <SearchBox className="nav-search" placeholder="Search produce" />
       <Link className="account-link" to={account}><CircleUserRound size={18} /><span className="account-label">{user ? 'Account' : 'Sign in'}</span></Link>
       <CartLink />
     </div>
-    {!shopPage && <form className="mobile-search" onSubmit={submit}><Search size={17} /><input type="search" enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search fruits, vegetables, groceries..." aria-label="Search products" /><button aria-label="Search"><Search size={17} /></button></form>}
+    {!shopPage && <SearchBox className="mobile-search" type="search" iconSize={17} placeholder="Search fruits, vegetables, groceries..." />}
     {menuOpen && <nav className="mobile-menu" aria-label="More navigation">{[...navItems, { to: '/about', label: 'About' }, { to: '/contact', label: 'Contact' }].map(({ to, label }) => <NavLink key={to} to={to} onClick={() => setMenuOpen(false)}>{label}<ArrowLeft size={14} /></NavLink>)}</nav>}
   </header>
 }
@@ -93,5 +91,5 @@ export default function Layout() {
   // access keep going to /admin exactly as before (homeRedirectFor handles the split).
   if (hasPanelAccess(user)) return <Navigate to={homeRedirectFor(user)} replace />
   const authPage = ['/login', '/register'].includes(pathname)
-  return <div className="app-shell">{!authPage && <Navbar />}<main><Outlet /></main>{!authPage && <Footer />}{!authPage && <MobileBottomNav />}</div>
+  return <div className="app-shell">{!authPage && <Navbar />}<main><Outlet /></main>{!authPage && <CartBar />}{!authPage && <Footer />}{!authPage && <MobileBottomNav />}</div>
 }

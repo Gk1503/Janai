@@ -7,6 +7,7 @@ import { bestOfferFor, loadPricingContext, withOffer } from '../utils/promotionP
 import { MIN_SEASONAL_PRODUCTS } from '../utils/promotionValidation.js';
 import { SECTION_LABELS, parsePlacements, promotionsUsing, pullFromAllPromotions, pullFromPromotions } from '../utils/dealPlacements.js';
 import { validateOrderQuantity } from '../utils/quantity.js';
+import { productSearchFilter } from '../utils/productSearch.js';
 
 // Whitelists and casts incoming vendor rows. A client-sent `_id` is kept only when it's
 // a real ObjectId (i.e. an already-persisted vendor) so Mongoose preserves that vendor's
@@ -55,10 +56,12 @@ function normalizeMoqFields(payload) {
 }
 
 export const listProducts = asyncHandler(async (req, res) => {
-  const { category, q, sort = 'featured', preOrder, bulk, minPrice, maxPrice, rating } = req.query;
+  const { category, subCategory, q, sort = 'featured', preOrder, bulk, minPrice, maxPrice, rating } = req.query;
   const filter = {};
   if (category && category !== 'All') filter.category = category;
-  if (q) filter.$text = { $search: String(q).trim() };
+  if (subCategory) filter.subCategory = String(subCategory);
+  const search = productSearchFilter(q);
+  if (search) filter.$and = search;
   if (preOrder === 'true') filter.preOrderAvailable = true;
   if (bulk === 'true') filter.bulkAvailable = true;
   if (rating && Number.isFinite(Number(rating))) filter.rating = { $gte: Number(rating) };

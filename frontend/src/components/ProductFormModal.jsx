@@ -40,6 +40,7 @@ function toFormState(product) {
   return {
     name: product?.name || '',
     category: product?.category || '',
+    subCategory: product?.subCategory || '',
     description: product?.description || '',
     price: product?.price ?? '',
     unit: product?.unit || UNIT_OPTIONS[0].value,
@@ -500,6 +501,7 @@ export default function ProductFormModal({ product, onClose, onSaved }) {
           <div className="adm-form-grid">
             <label className="field field-wide"><span>Product name</span><input required value={form.name} onChange={(event) => setField('name', event.target.value)} onBlur={() => setField('name', capitalizeFirst(form.name))} placeholder="e.g. Potato" /></label>
             <label className="field"><span>Category</span><select required value={form.category} onChange={(event) => setField('category', event.target.value)}>{!categoryOptions.length && <option value="">Loading categories…</option>}{categoryOptions.map((category) => <option key={category.name} value={category.name}>{category.name}</option>)}</select></label>
+            <label className="field"><span>Sub-category</span><input list="sub-category-options" value={form.subCategory} onChange={(event) => setField('subCategory', event.target.value)} placeholder="Optional, decides the home page icon" /><datalist id="sub-category-options">{['Leafy Greens', 'Daily Essentials', 'Atta & Rice', 'Dal', 'Oil', 'Masala'].map((option) => <option key={option} value={option} />)}</datalist></label>
             <label className="field"><span>Unit</span><select required value={form.unit} onChange={(event) => setField('unit', event.target.value)}>{UNIT_OPTIONS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</select></label>
             <label className="field"><span>Stock</span><input required type="number" min="0" value={form.stock} onChange={(event) => setField('stock', event.target.value)} /></label>
             <label className="field field-wide"><span>Description</span><textarea required rows="4" value={form.description} onChange={(event) => setField('description', event.target.value)} placeholder="Describe the product here…" /></label>

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  getDeliveryArea, updateDeliveryArea,
   getGeneralSettings, getNotificationSettings, getOrderSettings, getPricingSettings,
   updateGeneralSettings, updateNotificationSettings, updateOrderSettings, updatePricingSettings,
 } from '../controllers/settingsController.js';
@@ -14,6 +15,10 @@ router.patch('/general', requireAuth, requireOwner, updateGeneralSettings);
 // Public read: cart/checkout need the current delivery fee and minimum-order rule before sign-in too.
 router.get('/orders-delivery', getOrderSettings);
 router.patch('/orders-delivery', requireAuth, requireOwner, updateOrderSettings);
+
+// Public read: the storefront checks a customer's pincode before sign-in too.
+router.get('/delivery-area', getDeliveryArea);
+router.patch('/delivery-area', requireAuth, requireOwner, updateDeliveryArea);
 
 // Owner-only on BOTH read and write: unlike branding and delivery pricing, the customer-SMS switches
 // have no public consumer, so this category is never readable without an owner session.

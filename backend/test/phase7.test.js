@@ -75,7 +75,10 @@ function stubLoginOtp({ findOneAndUpdate = () => null, findOne = () => null } = 
 }
 
 function mockGatewaySend(otpId = 'gw-otp-1') {
-  global.fetch = async () => ({ status: 202, json: async () => ({ otp_id: otpId }) });
+  // The controller first asks the gateway whether its phone is online, then sends the code.
+  global.fetch = async (url) => (String(url).endsWith('/v1/devices')
+    ? { status: 200, json: async () => [{ online: true }] }
+    : { status: 202, json: async () => ({ otp_id: otpId }) });
 }
 function mockGatewayVerify(valid = true) {
   global.fetch = async () => ({ status: valid ? 200 : 400, json: async () => ({ valid }) });
@@ -113,7 +116,7 @@ describe('delivery OTP: eligibility', () => {
       assert.equal(otp.calls.upserts[0].filter.purpose, 'delivery_login');
 
       mockGatewayVerify(true);
-      const verified = await run(verifyDeliveryOtp, { body: { mobile: eligibleRider.phone, otp: '123456' } });
+      const verified = await run(verifyDeliveryOtp, { body: { mobile: eligibleRider.phone, otp: '1234' } });
       assert.equal(verified.status, 200);
       assert.ok(verified.body.token);
       assert.equal(verified.body.user.role, 'staff');
@@ -144,7 +147,7 @@ describe('delivery OTP: eligibility', () => {
     const otp = stubLoginOtp({ findOne: () => ({ otpId: 'gw-otp-1', expiresAt: future, deleteOne: async () => {} }) });
     try {
       mockGatewayVerify(true);
-      const verified = await run(verifyDeliveryOtp, { body: { mobile: eligibleRider.phone, otp: '123456' } });
+      const verified = await run(verifyDeliveryOtp, { body: { mobile: eligibleRider.phone, otp: '1234' } });
       assert.equal(verified.status, 403);
     } finally {
       restoreDb(); restoreFindById(); otp.restore(); restoreFetch(originalFetch);
@@ -157,7 +160,7 @@ describe('delivery OTP: purpose isolation', () => {
     const restoreDb = stubUserDatabase([{ ...eligibleRider, phone: '9876500002' }]);
     const otp = stubLoginOtp({ findOne: () => null }); // no record for either purpose: proves isolation at the query level
     try {
-      const result = await run(verifyDeliveryOtp, { body: { mobile: '9876500002', otp: '123456' } });
+      const result = await run(verifyDeliveryOtp, { body: { mobile: '9876500002', otp: '1234' } });
       assert.equal(result.status, 401);
       assert.deepEqual(otp.calls.finds[0], { mobile: '9876500002', purpose: 'delivery_login' });
     } finally {
@@ -169,7 +172,7 @@ describe('delivery OTP: purpose isolation', () => {
     const restoreDb = stubUserDatabase([{ ...customerUser, phone: '9876500003' }]);
     const otp = stubLoginOtp({ findOne: () => null });
     try {
-      const result = await run(verifyLoginOtp, { body: { mobile: '9876500003', otp: '123456' } });
+      const result = await run(verifyLoginOtp, { body: { mobile: '9876500003', otp: '1234' } });
       assert.equal(result.status, 401);
       assert.deepEqual(otp.calls.finds[0], { mobile: '9876500003', purpose: 'customer_login' });
     } finally {
@@ -188,9 +191,9 @@ describe('delivery OTP: purpose isolation', () => {
     const otp = stubLoginOtp({ findOne: (filter) => (filter.purpose === 'customer_login' ? { otpId: 'A', expiresAt: future, deleteOne: async () => {} } : null) });
     try {
       mockGatewayVerify(true);
-      const asDelivery = await run(verifyDeliveryOtp, { body: { mobile: sharedMobile, otp: '123456' } });
+      const asDelivery = await run(verifyDeliveryOtp, { body: { mobile: sharedMobile, otp: '1234' } });
       assert.equal(asDelivery.status, 401, 'a customer OTP record must not verify a delivery login');
-      const asCustomer = await run(verifyLoginOtp, { body: { mobile: sharedMobile, otp: '123456' } });
+      const asCustomer = await run(verifyLoginOtp, { body: { mobile: sharedMobile, otp: '1234' } });
       assert.equal(asCustomer.status, 200, 'the genuine customer_login record still verifies the customer login');
     } finally {
       restoreDb(); otp.restore(); restoreFetch(originalFetch);

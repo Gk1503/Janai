@@ -2,6 +2,16 @@
 
 export const TIME_SLOTS = ['8:00 AM - 10:00 AM', '10:00 AM - 12:00 PM', '12:00 PM - 2:00 PM', '2:00 PM - 4:00 PM', '4:00 PM - 6:00 PM', '6:00 PM - 8:00 PM']
 
+// For today, only slots that have not started yet. `date` is a YYYY-MM-DD string.
+export function openTimeSlots(date, now = new Date()) {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  if (date !== today) return TIME_SLOTS
+  return TIME_SLOTS.filter((slot) => {
+    const [, hour, half] = slot.match(/^(\d+):\d+ (AM|PM)/)
+    return (Number(hour) % 12) + (half === 'PM' ? 12 : 0) > now.getHours()
+  })
+}
+
 export const digitsOnly = (value, max) => String(value || '').replace(/\D/g, '').slice(0, max)
 // Same keystroke-filtering role as digitsOnly, but keeps at most one decimal point and at most
 // `maxDecimals` digits after it (Phase 6) — used wherever a quantity needs decimal entry instead of

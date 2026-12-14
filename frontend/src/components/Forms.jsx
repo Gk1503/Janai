@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Clock, MapPin, Plus } from 'lucide-react'
 import api from '../services/api'
+import { LocationPicker } from './LocationPicker'
+import { hasPin, recentPin } from '../utils/location'
 import { useAuth } from '../context/AppContexts'
-import { blankAddress, digitsOnly, formatAddress, hasErrors, mobileDigits, TIME_SLOTS, validateAddress } from '../utils/validation'
+import { blankAddress, digitsOnly, formatAddress, hasErrors, mobileDigits, openTimeSlots, validateAddress } from '../utils/validation'
 
 export function Field({ label, required = false, optional = false, error, hint, wide = false, className = '', children }) {
   return <label className={`field${wide ? ' field-wide' : ''}${error ? ' has-error' : ''} ${className}`.trim()}>
@@ -16,14 +18,18 @@ export function PhoneInput({ value, onChange, invalid = false, autoComplete = 't
   return <div className={`phone-input${invalid ? ' is-invalid' : ''}`}><span>+91</span><input type="tel" inputMode="numeric" autoComplete={autoComplete} pattern="[0-9]{10}" placeholder="10-digit mobile number" aria-invalid={invalid || undefined} value={value} onChange={(event) => onChange(digitsOnly(event.target.value, 10))} onPaste={(event) => { event.preventDefault(); onChange(mobileDigits(event.clipboardData.getData('text'))) }} {...props} /></div>
 }
 
-export function TimeSlotField({ value, onChange }) {
-  return <Field label="Preferred Time" optional hint="We’ll try our best to deliver in this window."><span className="select-wrap"><Clock size={16} /><select value={value} onChange={(event) => onChange(event.target.value)}><option value="">No preference — any time</option>{TIME_SLOTS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></span></Field>
+export function TimeSlotField({ value, onChange, date }) {
+  const slots = openTimeSlots(date)
+  // A slot picked for a later date may be over once the date is changed to today.
+  useEffect(() => { if (value && !slots.includes(value)) onChange('') }, [value, date]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <Field label="Preferred Time" optional hint="We’ll try our best to deliver in this window."><span className="select-wrap"><Clock size={16} /><select value={value} onChange={(event) => onChange(event.target.value)}><option value="">No preference — any time</option>{slots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></span></Field>
 }
 
 // Full Name / Mobile / House / Area / Landmark / Pincode. `extra` renders after the mobile field (e.g. organization).
-export function AddressFields({ value, onChange, errors = {}, contact = true, extra = null }) {
+export function AddressFields({ value, onChange, errors = {}, contact = true, extra = null, pin = true }) {
   const set = (key, next) => onChange({ ...value, [key]: next })
   return <div className="form-grid address-fields">
+    {pin && <LocationPicker value={value.location} onChange={(location) => set('location', location)} />}
     {contact && <><Field label="Full Name" required error={errors.recipient}><input autoComplete="name" value={value.recipient || ''} onChange={(event) => set('recipient', event.target.value)} placeholder="Name of the person receiving" /></Field>
     <Field label="Mobile Number" required error={errors.phone}><PhoneInput value={value.phone || ''} onChange={(next) => set('phone', next)} invalid={Boolean(errors.phone)} /></Field></>}
     {extra}
@@ -43,6 +49,7 @@ const toOrderAddress = (address, user) => ({
   city: address.city || '',
   state: address.state || '',
   postalCode: address.postalCode || '',
+  ...(hasPin(address.location) ? { location: address.location } : {}),
 })
 
 // Saved-address selection + new address form shared by Checkout and Confirm Pre-Order.
@@ -50,7 +57,9 @@ export function useDeliveryAddress() {
   const { user, setUser } = useAuth()
   const saved = user?.addresses || []
   const [savedId, setSavedId] = useState(() => (saved.find((item) => item.isDefault) || saved[0])?._id || 'new')
-  const [draft, setDraftState] = useState(() => ({ ...blankAddress, recipient: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), phone: mobileDigits(user?.phone) }))
+  const [draft, setDraftState] = useState(() => ({ ...blankAddress, recipient: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), phone: mobileDigits(user?.phone), location: recentPin() }))
+  // A pin added to a saved address that has none; it applies to this order and that address only.
+  const [extraPin, setExtraPin] = useState({})
   const [saveDraft, setSaveDraft] = useState(true)
   const [errors, setErrors] = useState({})
   const selected = saved.find((item) => item._id === savedId)
@@ -67,8 +76,8 @@ export function useDeliveryAddress() {
   }
   // Returns the address payload for an order. A new address is also saved to the profile when requested.
   async function commit() {
-    if (!usingNew) return toOrderAddress(selected, user)
-    const address = toOrderAddress(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, String(value).trim()])), user)
+    if (!usingNew) return toOrderAddress({ ...selected, location: extraPin[savedId] || selected.location }, user)
+    const address = toOrderAddress(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])), user)
     if (saveDraft) {
       try {
         const { data } = await api.post('/auth/addresses', { ...address, label: 'Home' })
@@ -78,16 +87,17 @@ export function useDeliveryAddress() {
     }
     return address
   }
-  return { saved, savedId, setSavedId, draft, setDraft, saveDraft, setSaveDraft, errors, validate, commit, usingNew, summary: formatAddress(usingNew ? draft : selected) }
+  return { saved, savedId, setSavedId, extraPin: extraPin[savedId], setExtraPin: (location) => setExtraPin((current) => ({ ...current, [savedId]: location })), selected, draft, setDraft, saveDraft, setSaveDraft, errors, validate, commit, usingNew, summary: formatAddress(usingNew ? draft : selected) }
 }
 
 export function AddressPicker({ state }) {
-  const { saved, savedId, setSavedId, draft, setDraft, saveDraft, setSaveDraft, errors, usingNew } = state
+  const { saved, savedId, setSavedId, extraPin, setExtraPin, selected, draft, setDraft, saveDraft, setSaveDraft, errors, usingNew } = state
   return <div className="address-picker">
     {saved.length > 0 && <div className="address-options" role="radiogroup" aria-label="Delivery address">
       {saved.map((item) => <label key={item._id} className={`address-option${savedId === item._id ? ' selected' : ''}`}><input type="radio" name="delivery-address" checked={savedId === item._id} onChange={() => setSavedId(item._id)} /><MapPin size={17} /><span><strong>{item.recipient || item.label || 'Address'}{item.isDefault && <em>Default</em>}</strong><small>{formatAddress(item)}</small>{item.phone && <small>+91 {item.phone}</small>}</span>{savedId === item._id && <Check className="address-check" size={17} />}</label>)}
       <label className={`address-option address-option-new${usingNew ? ' selected' : ''}`}><input type="radio" name="delivery-address" checked={usingNew} onChange={() => setSavedId('new')} /><Plus size={17} /><span><strong>Deliver to a new address</strong></span></label>
     </div>}
+    {!usingNew && !hasPin(selected.location) && <LocationPicker value={extraPin} onChange={setExtraPin} />}
     {usingNew && <div className="address-new"><AddressFields value={draft} onChange={setDraft} errors={errors} /><label className="check-row"><input type="checkbox" checked={saveDraft} onChange={(event) => setSaveDraft(event.target.checked)} />Save this address for next time</label></div>}
   </div>
 }

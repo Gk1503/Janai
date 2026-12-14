@@ -384,11 +384,11 @@ describe('promotional placement UI', () => {
 describe('homepage order and public routes', () => {
   const read = (path) => readFileSync(fileURLToPath(new URL(`../src/${path}`, import.meta.url)), 'utf8');
 
-  it('the homepage runs hero, Seasonal Deals, Best Deals, then the existing sections', () => {
+  it('the homepage runs category icons, products, deals, then the banner and benefits', () => {
     const home = read('pages/StorePages.jsx');
     const at = (text) => home.indexOf(text);
-    assert.ok(at('className="home-hero') < at('<SeasonalDeals ') && at('<SeasonalDeals ') < at('<BestDeals ') && at('<BestDeals ') < at('className="trust-strip'));
-    assert.ok(at('className="trust-strip') < at('id="categories"') && at('id="categories"') < at('Fresh Picks'));
+    const order = ['<CategoryRail />', '<h2>Fresh Picks</h2>', '<SeasonalDeals ', '<BestDeals ', 'className="home-hero', 'className="trust-strip'].map(at);
+    assert.ok(order.every((position, index) => position > (order[index - 1] ?? -1)), order.join(' '));
     assert.equal(home.match(/<SeasonalDeals /g).length, 1);
     assert.equal(home.match(/<BestDeals /g).length, 1);
   });
@@ -552,8 +552,15 @@ describe('ADD -> quantity stepper on deal product cards', () => {
     assert.match(render(h(mods.SeasonalDealsView, { state: { status: 'ready', enabled: true, reload() {}, promotions: [{ ...deal, section: 'seasonal_deals' }] } })), /class="deal-stepper"/);
   });
 
-  it('leaves ordinary product cards exactly as they were (quantity selector plus Add)', () => {
+  it('an ordinary product card in the cart shows Added with the cart stepper', () => {
     inCart(2);
+    const html = card({ compact: false });
+    assert.match(html, /added-label/);
+    assert.match(html, /class="deal-stepper"/);
+  });
+
+  it('an ordinary product card not in the cart shows the quantity selector plus Add', () => {
+    inCart(0);
     const html = card({ compact: false });
     assert.ok(!/deal-stepper/.test(html));
     assert.match(html, /quantity-selector is-compact/);

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { Check, ArrowRight, Heart, Minus, PackageCheck, Plus, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth, useCart, useToast } from '../context/AppContexts'
+import { useDelivery } from '../hooks/useDelivery'
 
 export const categoryImages = { Fruits: '/fruit.jpg', Vegetables: '/Vegatables.png', Groceries: '/grocery.jpg', 'Combo Packs': '/grocery.jpg', 'Seasonal Specials': '/fruit.jpg' }
 
@@ -23,7 +24,7 @@ export function productImages(product) {
 
 // Product photo that falls back to the category image if the stored URL is broken.
 export function ProductImage({ product, alt = product?.name || '', ...props }) {
-  return <img src={productImage(product)} alt={alt} loading="lazy" onError={(event) => { const fallback = fallbackImage(product); if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback }} {...props} />
+  return <img src={productImage(product)} alt={alt} loading="lazy" onError={(event) => { const fallback = categoryImages[product.category] || '/fruit.jpg'; if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback }} {...props} />
 }
 
 export const formatPrice = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -102,6 +103,10 @@ export function cartActionFor(inCart, next) {
   return inCart === 0 ? 'add' : 'set'
 }
 
+// A page that provides this opens its own sign-in prompt when a signed-out visitor tries to add to the cart.
+// Without a provider the card only shows a message.
+export const SignInPromptContext = createContext(null)
+
 // `note` is an optional short line shown under the name (a deal card passes its promotion's description).
 // `compact` is the quick-commerce layout used only by the deal sections: weight under the name, no rating row.
 export function ProductCard({ product, note = '', compact = false }) {
@@ -110,6 +115,9 @@ export function ProductCard({ product, note = '', compact = false }) {
   const { user } = useAuth()
   const { addItem, items, setQuantity: setCartQuantity, removeItem } = useCart()
   const toast = useToast()
+  const promptSignIn = useContext(SignInPromptContext)
+  const delivery = useDelivery()
+  const requireSignIn = promptSignIn || (() => toast('Sign in to add products to your cart.', 'error'))
   // Compact (deal) cards show ADD, then a - n + stepper driven by the real cart: the quantity comes from the
   // shared cart state (server-priced, restored on refresh), not from this component. `pending` shows the
   // requested quantity at once while the request runs, and is dropped if the server refuses it.
@@ -118,8 +126,9 @@ export function ProductCard({ product, note = '', compact = false }) {
   const shown = pending ?? inCart
   const stock = Number(product.stock) || 0
   async function change(next) {
-    if (!user) { toast('Sign in to add products to your cart.', 'error'); return }
-    if (next > stock) { toast(`Only ${stock} available.`, 'error'); return }
+    if (!user) { requireSignIn(); return }
+    if (next > inCart && delivery && !delivery.ensureDeliverable()) return
+    if (next > inCart && next > stock) { toast(`Only ${stock} available.`, 'error'); return }
     setPending(next)
     try {
       const action = cartActionFor(inCart, next)
@@ -129,7 +138,8 @@ export function ProductCard({ product, note = '', compact = false }) {
     } catch (error) { toast(error.response?.data?.message || 'Could not update your cart.', 'error') } finally { setPending(null) }
   }
   async function add() {
-    if (!user) { toast('Sign in to add products to your cart.', 'error'); return }
+    if (!user) { requireSignIn(); return }
+    if (delivery && !delivery.ensureDeliverable()) return
     setPending(quantity)
     try { await addItem(product._id, quantity); toast(`${product.name} added to cart.`); setQuantity(1) } catch (error) { toast(error.response?.data?.message || 'Could not add that product.', 'error') } finally { setPending(null) }
   }
@@ -148,7 +158,7 @@ export function ProductCard({ product, note = '', compact = false }) {
         : <button className="button button-primary add-button" disabled={stock <= 0 || pending !== null} onClick={() => change(1)} aria-label={stock <= 0 ? `${product.name} is sold out` : `Add ${product.name} to cart`}>{stock <= 0 ? 'Sold out' : 'ADD'}</button>}</div>
       : <div className="product-actions">{inCart > 0
         ? <><span className="added-label"><Check size={15} />Added</span>{cartStepper}</>
-        : <><QuantitySelector value={quantity} onChange={setQuantity} max={Math.max(1, product.stock || 99)} compact /><button className="button button-primary add-button" disabled={product.stock === 0 || pending !== null} onClick={add} aria-label={product.stock === 0 ? `${product.name} is sold out` : `Add ${product.name} to cart`}>{product.stock === 0 ? 'Sold out' : 'Add'}</button></>}</div>}</div></article>
+        : <><QuantitySelector value={quantity} onChange={(next) => (user ? setQuantity(next) : requireSignIn())} max={Math.max(1, product.stock || 99)} compact /><button className="button button-primary add-button" disabled={product.stock === 0 || pending !== null} onClick={add} aria-label={product.stock === 0 ? `${product.name} is sold out` : `Add ${product.name} to cart`}>{product.stock === 0 ? 'Sold out' : 'Add'}</button></>}</div>}</div></article>
 }
 
 export function OrderCard({ order }) {

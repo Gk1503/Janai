@@ -81,6 +81,8 @@ const settingsSchema = new mongoose.Schema({
 		operatingHours: { type: operatingHoursSchema, default: () => ({}) },
 	},
 	orderSettings: { type: orderSettingsSchema, default: () => ({}) },
+	// Pincodes the store delivers to. Empty = no restriction.
+	serviceablePincodes: { type: [String], default: [] },
 	notifications: { type: notificationSettingsSchema, default: () => ({}) },
 	deals: { type: dealSettingsSchema, default: () => ({}) },
 	// Never configured = no universal rules = no universal suggestion shown anywhere. Existing product

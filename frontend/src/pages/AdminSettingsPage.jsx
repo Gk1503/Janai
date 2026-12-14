@@ -3,6 +3,7 @@ import { Bell, CreditCard, IndianRupee, ShieldCheck, Store, Truck } from 'lucide
 import { EmptyState } from '../components/UI'
 import GeneralSettingsForm from '../components/GeneralSettingsForm'
 import OrderDeliverySettingsForm from '../components/OrderDeliverySettingsForm'
+import DeliveryAreaForm from '../components/DeliveryAreaForm'
 import NotificationSettingsForm from '../components/NotificationSettingsForm'
 import ChangePasswordForm from '../components/ChangePasswordForm'
 import UniversalPricingSettingsForm from '../components/UniversalPricingSettingsForm'
@@ -112,6 +113,7 @@ export default function AdminSettingsPage() {
         <h2 className="adm-modal-section-title">{active.label}</h2>
         <p className="adm-muted">{active.description}</p>
         {content}
+        {active.key === 'orders-delivery' && <DeliveryAreaForm />}
       </section>
     </div>
     <SettingsNavGuardDialog

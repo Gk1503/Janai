@@ -23,6 +23,8 @@ const itemSchema = new mongoose.Schema({
 	variationLabel: { type: String, default: '' },
 }, { _id: false });
 
+const locationSchema = new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number }, { _id: false });
+
 const addressSchema = new mongoose.Schema({
 	recipient: { type: String, required: true, trim: true },
 	phone: { type: String, required: true, trim: true },
@@ -32,6 +34,7 @@ const addressSchema = new mongoose.Schema({
 	city: { type: String, trim: true, default: '' },
 	state: { type: String, trim: true, default: '' },
 	postalCode: { type: String, required: true, trim: true },
+	location: { type: locationSchema, default: undefined },
 }, { _id: false });
 
 const orderSchema = new mongoose.Schema({

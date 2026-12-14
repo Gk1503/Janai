@@ -1,3 +1,4 @@
+import { normalizeLocation } from '../utils/location.js';
 import bcrypt from 'bcrypt';
 import User from '../models/User.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -60,7 +61,7 @@ export const addAddress = asyncHandler(async (req, res) => {
   if (!fields.every((field) => String(req.body[field] || '').trim())) return res.status(400).json({ message: 'Complete every address field.' });
   const isDefault = Boolean(req.body.isDefault) || !req.user.addresses.length;
   if (isDefault) req.user.addresses.forEach((address) => { address.isDefault = false; });
-  req.user.addresses.push({ ...req.body, isDefault });
+  req.user.addresses.push({ ...req.body, location: normalizeLocation(req.body.location), isDefault });
   await req.user.save();
   res.status(201).json({ user: req.user.toSafeJSON() });
 });

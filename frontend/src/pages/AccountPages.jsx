@@ -49,11 +49,11 @@ function OtpBoxes({ otp, setOtp, refs }) {
   return <div className="otp-input-row" role="group" aria-label={`${OTP_LENGTH}-digit one-time password`}>{otp.map((digit, index) => <input key={index} ref={(element) => { refs.current[index] = element }} type="text" inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} aria-label={`OTP digit ${index + 1}`} maxLength={1} value={digit} onChange={(event) => editOtp(index, event.target.value)} onKeyDown={(event) => otpKeyDown(index, event)} onPaste={(event) => { event.preventDefault(); editOtp(index, event.clipboardData.getData('text')) }} />)}</div>
 }
 
-export function LoginPage() {
+// The mobile + OTP sign-in, shared by the login page and the home page's sign-in modal. Each caller supplies the
+// surrounding frame and decides what happens after a successful sign-in.
+export function useOtpLogin(onSignedIn) {
   const { loginWithOtp } = useAuth()
   const toast = useToast()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [mobile, setMobile] = useState('')
   const [otp, setOtp] = useState(Array(OTP_LENGTH).fill(''))
   const [otpStep, setOtpStep] = useState(false)
@@ -92,7 +92,7 @@ export function LoginPage() {
     try {
       const user = await loginWithOtp({ mobile, otp: code })
       toast(`Welcome to Janai, ${user.firstName}.`)
-      navigate(location.state?.from || '/', { replace: true })
+      onSignedIn?.(user)
     } catch (requestError) { setError(getApiError(requestError)) } finally { setBusy(false) }
   }
 
@@ -103,9 +103,19 @@ export function LoginPage() {
     setError('')
   }
 
-  return <AuthFrame eyebrow="FRESHNESS AT YOUR DOORSTEP" title={otpStep ? 'Verify OTP' : 'Welcome Back!'} description={otpStep ? `OTP sent to +91 ${mobile}` : 'Sign in to keep your fresh picks, orders and plans together.'} footer={<>New to Janai? <Link to="/register">Create your account <ArrowRight size={14} /></Link></>}>
-    {otpStep ? <form className="auth-form" onSubmit={verifyOtp}><p className="otp-instruction">Enter the {OTP_LENGTH}-digit code sent to <strong>+91 {mobile}</strong>.</p><OtpBoxes otp={otp} setOtp={setOtp} refs={otpRefs} />{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || otp.join('').length !== OTP_LENGTH}>{busy ? 'Verifying…' : 'Verify OTP'}<ArrowRight size={16} /></button><div className="otp-actions"><button type="button" className="text-link" disabled={busy || cooldown > 0} onClick={() => sendOtp(true)}>{cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}</button><button type="button" className="text-link" disabled={busy} onClick={changeMobile}>Change mobile number</button></div></form> : <form className="auth-form" onSubmit={(event) => { event.preventDefault(); sendOtp(false) }}><Field label="Mobile Number" required><PhoneInput value={mobile} onChange={(value) => { setMobile(value); setError('') }} required /></Field>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || mobile.length !== 10}>{busy ? 'Sending OTP…' : 'Send OTP'}<ArrowRight size={16} /></button><p className="auth-secure"><Sprout size={14} />Only existing Janai accounts can sign in with OTP.</p></form>}
-  </AuthFrame>
+  return {
+    title: otpStep ? 'Verify OTP' : 'Welcome Back!',
+    description: otpStep ? `OTP sent to +91 ${mobile}` : 'Sign in to keep your fresh picks, orders and plans together.',
+    footer: <>New to Janai? <Link to="/register">Create your account <ArrowRight size={14} /></Link></>,
+    form: otpStep ? <form className="auth-form" onSubmit={verifyOtp}><p className="otp-instruction">Enter the {OTP_LENGTH}-digit code sent to <strong>+91 {mobile}</strong>.</p><OtpBoxes otp={otp} setOtp={setOtp} refs={otpRefs} />{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || otp.join('').length !== OTP_LENGTH}>{busy ? 'Verifying…' : 'Verify OTP'}<ArrowRight size={16} /></button><div className="otp-actions"><button type="button" className="text-link" disabled={busy || cooldown > 0} onClick={() => sendOtp(true)}>{cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}</button><button type="button" className="text-link" disabled={busy} onClick={changeMobile}>Change mobile number</button></div></form> : <form className="auth-form" onSubmit={(event) => { event.preventDefault(); sendOtp(false) }}><Field label="Mobile Number" required><PhoneInput value={mobile} onChange={(value) => { setMobile(value); setError('') }} required /></Field>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || mobile.length !== 10}>{busy ? 'Sending OTP…' : 'Send OTP'}<ArrowRight size={16} /></button><p className="auth-secure"><Sprout size={14} />Only existing Janai accounts can sign in with OTP.</p></form>,
+  }
+}
+
+export function LoginPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { title, description, footer, form } = useOtpLogin(() => navigate(location.state?.from || '/', { replace: true }))
+  return <AuthFrame eyebrow="FRESHNESS AT YOUR DOORSTEP" title={title} description={description} footer={footer}>{form}</AuthFrame>
 }
 
 export function RegisterPage() {

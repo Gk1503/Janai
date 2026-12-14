@@ -1,3 +1,4 @@
+import { hasPin, mapsPinHref } from '../utils/location'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, CheckCircle2, Clock, MapPin, Navigation, Phone, ShieldCheck, Truck, Wallet } from 'lucide-react'
@@ -115,6 +116,8 @@ function addressLines(address = {}) {
 // Google Maps' plain search URL needs no API key and no paid dependency — it just opens the Maps app
 // (or maps.google.com) with the destination pre-filled.
 function mapsHrefFor(address = {}) {
+  // The customer's own pin is more exact than searching for the typed text.
+  if (hasPin(address.location)) return mapsPinHref(address.location)
   const query = [address.house, address.street, address.landmark, address.city, address.state, address.postalCode].filter(Boolean).join(', ')
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
@@ -150,6 +153,7 @@ export function DeliveryCard({ order, busy, canUpdate, onAdvance }) {
         {address.recipient && <span>{address.recipient}</span>}
         <small>{line}</small>
         {cityLine && <small>{cityLine}</small>}
+        {hasPin(address.location) && <small className="rider-pin">Customer’s map pin added</small>}
         {order.deliveryInstructions && <small className="rider-instructions">“{order.deliveryInstructions}”</small>}
       </div>
     </div>

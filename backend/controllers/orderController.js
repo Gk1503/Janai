@@ -6,6 +6,9 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { DELIVERY_TRANSITIONS, ORDER_TYPE_PERMISSIONS, hasPermission, orderTypeCondition, viewableOrderTypes } from '../config/permissions.js';
 import { dispatchOrderNotification, dispatchStatusNotification } from '../utils/orderNotifications.js';
 import { deliveryFeeFor, loadOrderPricingRules } from '../utils/orderPricing.js';
+import { normalizeLocation } from '../utils/location.js';
+import { isSlotOver } from '../utils/deliverySlots.js';
+import { isPincodeServiceable } from '../utils/deliveryArea.js';
 import { bestOfferFor, loadPricingContext, round2 } from '../utils/promotionPricing.js';
 import { maskOrder } from '../utils/privacy.js';
 import { addVariationStock, deductVariationStock, effectiveMoq, isLegacyTarget, resolveVariation } from '../utils/productVariations.js';
@@ -23,6 +26,7 @@ export function createOrder(orderType = 'normal') {
     const addressFields = ['recipient', 'phone', 'street', 'postalCode'];
     if (!deliveryAddress || !addressFields.every((field) => String(deliveryAddress[field] || '').trim())) return res.status(400).json({ message: 'Complete every delivery address field.' });
     if (preferredTimeSlot && !timeSlots.includes(preferredTimeSlot)) return res.status(400).json({ message: 'Choose a valid delivery time slot.' });
+    if (isSlotOver(deliveryDate, preferredTimeSlot)) return res.status(400).json({ message: 'That delivery time has passed for today. Choose a later slot or another date.' });
     if (typeof deliveryInstructions !== 'string' || deliveryInstructions.length > 300) return res.status(400).json({ message: 'Keep delivery instructions under 300 characters.' });
     if (paymentMethod !== 'cod') return res.status(501).json({ message: 'Online payments are not available yet. Choose Cash on Delivery.' });
     const date = new Date(deliveryDate);
@@ -97,13 +101,14 @@ export function createOrder(orderType = 'normal') {
       return res.status(409).json({ code: 'PRICE_CHANGED', message: 'Some prices changed since you last viewed your cart. Please review the updated prices and place your order again.', pricing: { subtotal } });
     }
     if (subtotal < rules.minimumOrderValue) return res.status(400).json({ message: `Minimum order value is ₹${rules.minimumOrderValue}. Add more items to continue.` });
+    if (!(await isPincodeServiceable(deliveryAddress.postalCode))) return res.status(400).json({ message: `Sorry, we don’t deliver to ${deliveryAddress.postalCode} yet.` });
     // The server computes this from the current settings and the looked-up product prices alone —
     // nothing from the request body ever contributes to totalAmount, so a client-supplied total is
     // never trusted either before or after this change.
     const totalAmount = subtotal + deliveryFeeFor(subtotal, rules);
 
     const orderFields = {
-      user: req.user.id, items: orderItems, totalAmount, orderType, deliveryAddress, deliveryDate: date,
+      user: req.user.id, items: orderItems, totalAmount, orderType, deliveryAddress: { ...deliveryAddress, location: normalizeLocation(deliveryAddress.location) }, deliveryDate: date,
       preferredTimeSlot, deliveryInstructions: deliveryInstructions.trim(), paymentMethod, paymentStatus: 'pending',
     };
 

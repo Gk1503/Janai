@@ -90,6 +90,7 @@ export function AuthProvider({ children }) {
 
   function logout() {
     localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem('janai_location') // the next person on this device must not inherit the map pin
     setUser(null)
   }
 

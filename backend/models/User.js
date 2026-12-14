@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcrypt';
 
+const locationSchema = new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number }, { _id: false });
+
 const addressSchema = new mongoose.Schema({
   label: { type: String, trim: true, default: 'Home' },
   recipient: { type: String, trim: true },
@@ -11,6 +13,7 @@ const addressSchema = new mongoose.Schema({
   city: { type: String, trim: true, default: '' },
   state: { type: String, trim: true, default: '' },
   postalCode: { type: String, required: true, trim: true },
+  location: { type: locationSchema, default: undefined },
   isDefault: { type: Boolean, default: false },
 });
 
