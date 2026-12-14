@@ -198,7 +198,7 @@ function makeVerifyOtp({ purpose, findAccount, notFoundMessage, notFoundStatus =
 const CUSTOMER_NOT_FOUND = 'No account found with this mobile number. Please register first.';
 // One template for every OTP login. {code} is replaced by the gateway. Override with SMS_OTP_TEMPLATE in .env
 // to change the wording without touching code (some carriers filter certain OTP-style words).
-const OTP_MESSAGE = process.env.SMS_OTP_TEMPLATE || 'Janai: {code} is your verification code.';
+const OTP_MESSAGE = process.env.SMS_OTP_TEMPLATE || 'Welcome to Janai. Use {code} to continue.';
 // Deliberately generic: the same response whether the number belongs to no account, a customer, an
 // owner, an inactive staff account, or an active staff account without delivery:view.
 const DELIVERY_NOT_FOUND = 'No delivery staff account found with this mobile number.';
