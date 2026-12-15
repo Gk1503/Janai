@@ -60,6 +60,13 @@ export function validatePincode(value) {
   if (!/^[1-9]\d{5}$/.test(value)) return 'Pincode must be 6 digits and cannot start with 0.'
   return ''
 }
+// Mirrors backend/utils/passwordPolicy.js: at least 6 characters, mixing letters and numbers.
+export function validatePassword(value) {
+  const password = String(value || '')
+  if (!password) return 'Enter a password.'
+  return password.length >= 6 && /[A-Za-z]/.test(password) && /\d/.test(password) ? '' : 'Use at least 6 characters with both letters and numbers.'
+}
+
 export function validateRequired(value, message) { return String(value || '').trim() ? '' : message }
 // Decimal quantities are accepted (Phase 6), capped at 3 decimal places, above the existing minimum —
 // mirrors backend/utils/quantity.js::validateOrderQuantity exactly, so a value accepted here is never

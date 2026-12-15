@@ -423,9 +423,10 @@ describe('route wiring', () => {
     assert.ok(handlersFor('/send-delivery-otp').includes(sendDeliveryOtp));
     assert.ok(handlersFor('/verify-delivery-otp').includes(verifyDeliveryOtp));
     assert.ok(handlersFor('/resend-delivery-otp').includes(resendDeliveryOtp));
-    // The existing customer routes are still wired to the customer handlers, unchanged.
-    assert.ok(handlersFor('/send-login-otp').includes(sendLoginOtp));
-    assert.ok(handlersFor('/verify-login-otp').includes(verifyLoginOtp));
+    // Customer SMS sign-in is switched off: those routes are not mounted while customers use passwords.
+    assert.equal(handlersFor('/send-login-otp').length, 0);
+    assert.equal(handlersFor('/verify-login-otp').length, 0);
+    assert.ok(handlersFor('/login').length > 0);
   });
 
   it('rider routes sit behind requireAuthAllowingPasswordChange (so a deactivated account is rejected, same as every other authenticated route)', () => {

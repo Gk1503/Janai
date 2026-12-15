@@ -5,7 +5,7 @@ import api, { getApiError } from '../services/api'
 import { useAuth, useCart, useToast } from '../context/AppContexts'
 import { BestDeals, SeasonalDeals, useDeals } from '../components/Deals'
 import { EmptyState, formatPrice, Loader, PriceTag, ProductBadges, Modal, ProductCard, productImages, QuantitySelector, SignInPromptContext } from '../components/UI'
-import { useOtpLogin } from './AccountPages'
+import { usePasswordLogin } from './AccountPages'
 import { CategoryRail } from '../components/CategoryRail'
 import { useDelivery } from '../hooks/useDelivery'
 
@@ -18,7 +18,7 @@ const benefits = [
 
 
 function SignInModal({ onClose }) {
-  const { title, description, footer, form } = useOtpLogin(onClose)
+  const { title, description, footer, form } = usePasswordLogin(onClose)
   return <Modal title={title} onClose={onClose}><p className="auth-description">{description}</p>{form}<div className="auth-footer">{footer}</div></Modal>
 }
 

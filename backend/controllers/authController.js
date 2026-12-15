@@ -3,14 +3,58 @@ import bcrypt from 'bcrypt';
 import User from '../models/User.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { sendAuth } from '../utils/token.js';
+import { passwordProblem } from '../utils/passwordPolicy.js';
 import { clearAdminLoginFailures, recordAdminLoginFailure } from '../utils/loginRateLimit.js';
 
+// Customers sign in and register with a mobile number and a password (SMS codes are switched off).
+function normalizeMobile(value) {
+  if (typeof value !== 'string') return null;
+  const digits = value.replace(/\D/g, '');
+  const mobile = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(mobile) ? mobile : null;
+}
+
+const phoneVariants = (mobile) => [mobile, `+91${mobile}`, `91${mobile}`, `+91 ${mobile}`];
+
+export const register = asyncHandler(async (req, res) => {
+  const { firstName, lastName, email, mobile, phone, password, confirmPassword } = req.body;
+  if (![firstName, lastName, password].every((value) => typeof value === 'string' && value.trim())) return res.status(400).json({ message: 'Complete all required fields.' });
+  const number = normalizeMobile(mobile ?? phone);
+  if (!number) return res.status(400).json({ message: 'Enter a valid 10-digit Indian mobile number.' });
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ message: problem });
+  if (password !== confirmPassword) return res.status(400).json({ message: 'Passwords do not match.' });
+  // Email is optional for customers; when given, it is still validated and must be unique.
+  const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+  if (trimmedEmail) {
+    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) return res.status(400).json({ message: 'Enter a valid email address.' });
+    if (await User.exists({ email: trimmedEmail.toLowerCase() })) return res.status(409).json({ message: 'An account with this email already exists.' });
+  }
+  if (await User.exists({ role: 'customer', phone: { $in: phoneVariants(number) } })) return res.status(409).json({ message: 'An account with this mobile number already exists. Please sign in.' });
+  const payload = { firstName, lastName, phone: number, password };
+  // Omitted entirely (not an empty string) when not provided, so the email_unique_when_present partial
+  // index never sees it and multiple email-less customers can register without a duplicate-key error.
+  if (trimmedEmail) payload.email = trimmedEmail;
+  const user = await User.create(payload);
+  return sendAuth(res, user, 201);
+});
+
 export const login = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) return res.status(400).json({ message: 'Email and password are required.' });
+  // `identifier` is a mobile number or an email address; `mobile` / `email` are accepted too.
+  const identifier = [req.body.identifier, req.body.mobile, req.body.email].find((value) => typeof value === 'string' && value.trim());
+  const { password } = req.body;
+  if (!identifier || typeof password !== 'string' || !password) return res.status(400).json({ message: 'Mobile number and password are required.' });
+  let query;
+  if (identifier.includes('@')) {
+    query = { email: identifier.toLowerCase().trim() };
+  } else {
+    const mobile = normalizeMobile(identifier);
+    if (!mobile) return res.status(400).json({ message: 'Enter a valid 10-digit Indian mobile number.' });
+    query = { phone: { $in: phoneVariants(mobile) } };
+  }
   // Owner and staff accounts sign in through /auth/admin-login only; they look like "wrong password" here.
-  const user = await User.findOne({ email: String(email).toLowerCase().trim(), role: 'customer' }).select('+password');
-  if (!user || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ message: 'Email or password is incorrect.' });
+  const user = await User.findOne({ ...query, role: 'customer' }).select('+password');
+  if (!user || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ message: 'Mobile number or password is incorrect.' });
   return sendAuth(res, user);
 });
 

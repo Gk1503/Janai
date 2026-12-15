@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Leaf, Mail, MapPin, Phone, Sprout, Truck } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import api, { getApiError } from '../services/api'
@@ -6,7 +6,7 @@ import { useAuth, useToast } from '../context/AppContexts'
 import { DEFAULTS, formatBusinessAddress, formatOperatingHours, useBusinessSettings } from '../hooks/useBusinessSettings'
 import { hasPanelAccess } from '../utils/permissions'
 import { Field, PhoneInput } from '../components/Forms'
-import { hasErrors, validateEmail, validateMobile, validateName, validateRequired } from '../utils/validation'
+import { hasErrors, validateEmail, validateMobile, validateName, validatePassword, validateRequired } from '../utils/validation'
 
 const authCategories = [['Fruits', '/fruit.jpg'], ['Vegetables', '/Vegatables.png'], ['Groceries', '/grocery.jpg']]
 
@@ -24,97 +24,52 @@ export function AuthFrame({ eyebrow, title, description, children, footer, stand
   return <section className="auth-page"><aside className="auth-photo"><img src="/Vegatables.png" alt="" aria-hidden="true" /><div className="auth-photo-copy"><span className="eyebrow"><Leaf size={14} />FRESH · LOCAL · DELIVERED</span><h2>Fresh fruits, vegetables &amp; groceries — at your doorstep.</h2><div className="auth-chips">{authCategories.map(([label, image]) => <span key={label}><img src={image} alt="" />{label}</span>)}</div><ul><li><Truck size={16} />Delivery on the date you choose</li><li><CalendarDays size={16} />Pre-order for later in a few taps</li><li><Sprout size={16} />Bulk orders for businesses &amp; events</li></ul></div></aside><div className="auth-panel">{!standalone && <Link className="auth-back" to="/"><ArrowLeft size={16} />Back to Home</Link>}<div className="auth-panel-inner">{standalone ? <div className="auth-logo"><img src={logoSrc} alt={useCustomLogo ? name : 'Janai'} className={useCustomLogo ? 'is-custom-logo' : undefined} onError={onLogoError} /></div> : <Link className="auth-logo" to="/" aria-label={`${name} home`}><img src={logoSrc} alt={useCustomLogo ? name : 'Janai, Fruits Vegetables Groceries'} className={useCustomLogo ? 'is-custom-logo' : undefined} onError={onLogoError} /></Link>}<span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p className="auth-description">{description}</p>{children}{footer && <div className="auth-footer">{footer}</div>}</div></div></section>
 }
 
-const OTP_LENGTH = 4
-const emptyOtp = () => Array(OTP_LENGTH).fill('')
-
-function OtpBoxes({ otp, setOtp, refs }) {
-  function editOtp(index, value) {
-    const digits = value.replace(/\D/g, '')
-    if (digits.length > 1) {
-      const pasted = digits.slice(0, OTP_LENGTH).split('')
-      setOtp((current) => current.map((digit, position) => pasted[position] ?? digit))
-      refs.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus()
-      return
-    }
-    setOtp((current) => current.map((digit, position) => position === index ? digits : digit))
-    if (digits && index < OTP_LENGTH - 1) refs.current[index + 1]?.focus()
-  }
-
-  function otpKeyDown(index, event) {
-    if (event.key === 'Backspace' && !otp[index] && index > 0) refs.current[index - 1]?.focus()
-    if (event.key === 'ArrowLeft' && index > 0) refs.current[index - 1]?.focus()
-    if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) refs.current[index + 1]?.focus()
-  }
-
-  return <div className="otp-input-row" role="group" aria-label={`${OTP_LENGTH}-digit one-time password`}>{otp.map((digit, index) => <input key={index} ref={(element) => { refs.current[index] = element }} type="text" inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} aria-label={`OTP digit ${index + 1}`} maxLength={1} value={digit} onChange={(event) => editOtp(index, event.target.value)} onKeyDown={(event) => otpKeyDown(index, event)} onPaste={(event) => { event.preventDefault(); editOtp(index, event.clipboardData.getData('text')) }} />)}</div>
-}
-
-// The mobile + OTP sign-in, shared by the login page and the home page's sign-in modal. Each caller supplies the
-// surrounding frame and decides what happens after a successful sign-in.
-export function useOtpLogin(onSignedIn) {
-  const { loginWithOtp } = useAuth()
+// Mobile number (or email) + password sign-in, shared by the login page and the home page's sign-in modal.
+// Each caller supplies the surrounding frame and decides what happens after a successful sign-in.
+export function usePasswordLogin(onSignedIn) {
+  const { login } = useAuth()
   const toast = useToast()
-  const [mobile, setMobile] = useState('')
-  const [otp, setOtp] = useState(Array(OTP_LENGTH).fill(''))
-  const [otpStep, setOtpStep] = useState(false)
-  const [cooldown, setCooldown] = useState(0)
+  const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
+  const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const otpRefs = useRef([])
 
-  useEffect(() => {
-    if (!cooldown) return undefined
-    const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000)
-    return () => window.clearTimeout(timer)
-  }, [cooldown])
-
-  async function sendOtp(resend = false) {
-    setError('')
-    if (!/^[6-9]\d{9}$/.test(mobile)) { setError('Enter a valid 10-digit Indian mobile number.'); return }
-    setBusy(true)
-    try {
-      const endpoint = resend ? '/auth/resend-login-otp' : '/auth/send-login-otp'
-      const { data } = await api.post(endpoint, { mobile })
-      setOtpStep(true)
-      setOtp(Array(OTP_LENGTH).fill(''))
-      setCooldown(30)
-      if (!resend) window.setTimeout(() => otpRefs.current[0]?.focus(), 0)
-      toast(data.message || (resend ? 'A new OTP has been sent.' : 'OTP sent successfully.'))
-    } catch (requestError) { setError(getApiError(requestError)) } finally { setBusy(false) }
-  }
-
-  async function verifyOtp(event) {
+  async function submit(event) {
     event.preventDefault()
-    const code = otp.join('')
-    if (code.length !== OTP_LENGTH) { setError(`Enter the complete ${OTP_LENGTH}-digit OTP.`); return }
+    const nextErrors = {
+      identifier: identifier.trim() ? '' : 'Enter your mobile number or email.',
+      password: password ? '' : 'Enter your password.',
+    }
+    setErrors(nextErrors)
+    if (hasErrors(nextErrors)) { setError(''); return }
     setBusy(true)
     setError('')
     try {
-      const user = await loginWithOtp({ mobile, otp: code })
-      toast(`Welcome to Janai, ${user.firstName}.`)
-      onSignedIn?.(user)
+      const user = await login({ identifier: identifier.trim(), password })
+      toast(`Welcome back, ${user.firstName}.`)
+      onSignedIn(user)
     } catch (requestError) { setError(getApiError(requestError)) } finally { setBusy(false) }
-  }
-
-  function changeMobile() {
-    setOtpStep(false)
-    setOtp(Array(OTP_LENGTH).fill(''))
-    setCooldown(0)
-    setError('')
   }
 
   return {
-    title: otpStep ? 'Verify OTP' : 'Welcome Back!',
-    description: otpStep ? `OTP sent to +91 ${mobile}` : 'Sign in to keep your fresh picks, orders and plans together.',
+    title: 'Welcome Back!',
+    description: 'Sign in to keep your fresh picks, orders and plans together.',
     footer: <>New to Janai? <Link to="/register">Create your account <ArrowRight size={14} /></Link></>,
-    form: otpStep ? <form className="auth-form" onSubmit={verifyOtp}><p className="otp-instruction">Enter the {OTP_LENGTH}-digit code sent to <strong>+91 {mobile}</strong>.</p><OtpBoxes otp={otp} setOtp={setOtp} refs={otpRefs} />{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || otp.join('').length !== OTP_LENGTH}>{busy ? 'Verifying…' : 'Verify OTP'}<ArrowRight size={16} /></button><div className="otp-actions"><button type="button" className="text-link" disabled={busy || cooldown > 0} onClick={() => sendOtp(true)}>{cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}</button><button type="button" className="text-link" disabled={busy} onClick={changeMobile}>Change mobile number</button></div></form> : <form className="auth-form" onSubmit={(event) => { event.preventDefault(); sendOtp(false) }}><Field label="Mobile Number" required><PhoneInput value={mobile} onChange={(value) => { setMobile(value); setError('') }} required /></Field>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || mobile.length !== 10}>{busy ? 'Sending OTP…' : 'Send OTP'}<ArrowRight size={16} /></button><p className="auth-secure"><Sprout size={14} />Only existing Janai accounts can sign in with OTP.</p></form>,
+    form: <form className="auth-form" onSubmit={submit} noValidate>
+      <Field label="Mobile number or email" required error={errors.identifier}><input autoComplete="username" inputMode="text" value={identifier} onChange={(event) => { setIdentifier(event.target.value); setErrors((current) => ({ ...current, identifier: '' })); setError('') }} placeholder="10-digit mobile number" /></Field>
+      <Field label="Password" required error={errors.password}><input type="password" autoComplete="current-password" value={password} onChange={(event) => { setPassword(event.target.value); setErrors((current) => ({ ...current, password: '' })); setError('') }} /></Field>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <button className="button button-primary button-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<ArrowRight size={16} /></button>
+      <p className="auth-secure"><Sprout size={14} />Forgot your password? <Link to="/forgot-password">Get help</Link></p>
+    </form>,
   }
 }
 
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { title, description, footer, form } = useOtpLogin(() => navigate(location.state?.from || '/', { replace: true }))
+  const { title, description, footer, form } = usePasswordLogin(() => navigate(location.state?.from || '/', { replace: true }))
   return <AuthFrame eyebrow="FRESHNESS AT YOUR DOORSTEP" title={title} description={description} footer={footer}>{form}</AuthFrame>
 }
 
@@ -122,14 +77,60 @@ export function RegisterPage() {
   const { register } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '' })
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', password: '', confirmPassword: '' })
   const [errors, setErrors] = useState({})
-  const [otp, setOtp] = useState(emptyOtp)
-  const [otpStep, setOtpStep] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (key, value) => { setForm((current) => ({ ...current, [key]: value })); setErrors((current) => ({ ...current, [key]: '' })); setError('') }
+
+  async function submit(event) {
+    event.preventDefault()
+    const nextErrors = {
+      firstName: validateName(form.firstName, 'first name'),
+      lastName: validateName(form.lastName, 'last name'),
+      phone: validateMobile(form.phone),
+      email: validateEmail(form.email, { required: false }),
+      password: validatePassword(form.password),
+      confirmPassword: form.password !== form.confirmPassword ? 'Passwords do not match.' : '',
+    }
+    setErrors(nextErrors)
+    if (hasErrors(nextErrors)) { setError(''); return }
+    setBusy(true)
+    setError('')
+    try {
+      const user = await register({ firstName: form.firstName, lastName: form.lastName, mobile: form.phone, email: form.email.trim(), password: form.password, confirmPassword: form.confirmPassword })
+      toast(`Welcome to Janai, ${user.firstName}.`)
+      navigate('/', { replace: true })
+    } catch (requestError) { setError(getApiError(requestError)) } finally { setBusy(false) }
+  }
+
+  return <AuthFrame eyebrow="A FRESH START" title="Create your account" description="A few details and your next grocery run gets easier." footer={<>Already have an account? <Link to="/login">Sign in<ArrowRight size={14} /></Link></>}>
+    <form className="auth-form" onSubmit={submit} noValidate>
+      <div className="form-grid">
+        <Field label="First name" required error={errors.firstName}><input autoComplete="given-name" value={form.firstName} onChange={(event) => set('firstName', event.target.value)} /></Field>
+        <Field label="Last name" required error={errors.lastName}><input autoComplete="family-name" value={form.lastName} onChange={(event) => set('lastName', event.target.value)} /></Field>
+        <Field label="Mobile Number" required wide error={errors.phone} hint="You will sign in with this number."><PhoneInput value={form.phone} onChange={(value) => set('phone', value)} invalid={Boolean(errors.phone)} /></Field>
+        <Field label="Email" optional wide error={errors.email}><input type="email" autoComplete="email" value={form.email} onChange={(event) => set('email', event.target.value)} /></Field>
+        <Field label="Password" required error={errors.password} hint="At least 6 characters, with letters and numbers."><input type="password" autoComplete="new-password" value={form.password} onChange={(event) => set('password', event.target.value)} /></Field>
+        <Field label="Confirm password" required error={errors.confirmPassword}><input type="password" autoComplete="new-password" value={form.confirmPassword} onChange={(event) => set('confirmPassword', event.target.value)} /></Field>
+      </div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <button className="button button-primary button-full" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}<ArrowRight size={16} /></button>
+      <p className="auth-secure"><Check size={14} />Passwords are securely hashed.</p>
+    </form>
+  </AuthFrame>
+}
+
+// Reset a forgotten password with a 6-digit code emailed to the account's email address.
+export function ForgotPasswordPage() {
+  const toast = useToast()
+  const navigate = useNavigate()
+  const [step, setStep] = useState('email')
+  const [form, setForm] = useState({ email: '', code: '', password: '', confirmPassword: '' })
+  const [errors, setErrors] = useState({})
   const [cooldown, setCooldown] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const otpRefs = useRef([])
   const set = (key, value) => { setForm((current) => ({ ...current, [key]: value })); setErrors((current) => ({ ...current, [key]: '' })); setError('') }
 
   useEffect(() => {
@@ -138,57 +139,63 @@ export function RegisterPage() {
     return () => window.clearTimeout(timer)
   }, [cooldown])
 
-  async function sendOtp(resend = false) {
-    setError('')
+  async function sendCode(event) {
+    event?.preventDefault()
+    const emailError = validateEmail(form.email)
+    setErrors({ email: emailError })
+    if (emailError) return
     setBusy(true)
+    setError('')
     try {
-      const endpoint = resend ? '/auth/resend-register-otp' : '/auth/send-register-otp'
-      const { data } = await api.post(endpoint, { mobile: form.phone })
-      setOtpStep(true)
-      setOtp(emptyOtp())
-      setCooldown(30)
-      if (!resend) window.setTimeout(() => otpRefs.current[0]?.focus(), 0)
-      toast(data.message || 'OTP sent successfully.')
+      const { data } = await api.post('/auth/forgot-password', { email: form.email.trim() })
+      setStep('reset')
+      setCooldown(60)
+      toast(data.message)
     } catch (requestError) { setError(getApiError(requestError)) } finally { setBusy(false) }
   }
 
-  function submitDetails(event) {
+  async function reset(event) {
     event.preventDefault()
     const nextErrors = {
-      firstName: validateName(form.firstName, 'first name'),
-      lastName: validateName(form.lastName, 'last name'),
-      phone: validateMobile(form.phone),
+      code: /^\d{6}$/.test(form.code) ? '' : 'Enter the 6-digit code from your email.',
+      password: validatePassword(form.password),
+      confirmPassword: form.password !== form.confirmPassword ? 'Passwords do not match.' : '',
     }
     setErrors(nextErrors)
-    if (hasErrors(nextErrors)) { setError(''); return }
-    sendOtp(false)
-  }
-
-  async function verifyOtp(event) {
-    event.preventDefault()
+    if (hasErrors(nextErrors)) return
     setBusy(true)
     setError('')
     try {
-      const user = await register({ firstName: form.firstName, lastName: form.lastName, mobile: form.phone, otp: otp.join('') })
-      toast(`Welcome to Janai, ${user.firstName}.`)
-      navigate('/', { replace: true })
+      const { data } = await api.post('/auth/reset-password', { email: form.email.trim(), code: form.code, newPassword: form.password, confirmPassword: form.confirmPassword })
+      toast(data.message)
+      navigate('/login', { replace: true })
     } catch (requestError) { setError(getApiError(requestError)) } finally { setBusy(false) }
   }
 
-  function editDetails() {
-    setOtpStep(false)
-    setOtp(emptyOtp())
-    setCooldown(0)
-    setError('')
+  const footer = <>Remembered it? <Link to="/login">Sign in<ArrowRight size={14} /></Link></>
+  if (step === 'email') {
+    return <AuthFrame eyebrow="ACCOUNT HELP" title="Let’s get you back in" description="Enter the email on your Janai account and we will email you a 6-digit code." footer={footer}>
+      <form className="auth-form" onSubmit={sendCode} noValidate>
+        <Field label="Email" required error={errors.email} hint="No email on your account? Contact Janai support instead."><input type="email" autoComplete="email" value={form.email} onChange={(event) => set('email', event.target.value)} /></Field>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button className="button button-primary button-full" disabled={busy}>{busy ? 'Sending code…' : 'Send code'}<ArrowRight size={16} /></button>
+        <p className="auth-secure"><Mail size={14} /><Link to="/contact">Contact support</Link></p>
+      </form>
+    </AuthFrame>
   }
-
-  return <AuthFrame eyebrow="A FRESH START" title={otpStep ? 'Verify OTP' : 'Create your account'} description={otpStep ? `OTP sent to +91 ${form.phone}` : 'A few details and your next grocery run gets easier.'} footer={<>Already have an account? <Link to="/login">Sign in<ArrowRight size={14} /></Link></>}>
-    {otpStep ? <form className="auth-form" onSubmit={verifyOtp}><p className="otp-instruction">Enter the {OTP_LENGTH}-digit code sent to <strong>+91 {form.phone}</strong> to create your account.</p><OtpBoxes otp={otp} setOtp={setOtp} refs={otpRefs} />{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy || otp.join('').length !== OTP_LENGTH}>{busy ? 'Verifying…' : 'Verify and create account'}<ArrowRight size={16} /></button><div className="otp-actions"><button type="button" className="text-link" disabled={busy || cooldown > 0} onClick={() => sendOtp(true)}>{cooldown > 0 ? `Resend OTP in ${cooldown}s` : 'Resend OTP'}</button><button type="button" className="text-link" disabled={busy} onClick={editDetails}>Change details</button></div></form> : <form className="auth-form" onSubmit={submitDetails} noValidate><div className="form-grid"><Field label="First name" required error={errors.firstName}><input autoComplete="given-name" value={form.firstName} onChange={(event) => set('firstName', event.target.value)} /></Field><Field label="Last name" required error={errors.lastName}><input autoComplete="family-name" value={form.lastName} onChange={(event) => set('lastName', event.target.value)} /></Field><Field label="Mobile Number" required wide error={errors.phone} hint="We will send an OTP to this number."><PhoneInput value={form.phone} onChange={(value) => set('phone', value)} invalid={Boolean(errors.phone)} /></Field></div>{error && <div className="form-error" role="alert">{error}</div>}<button className="button button-primary button-full" disabled={busy}>{busy ? 'Sending OTP…' : 'Send OTP'}<ArrowRight size={16} /></button><p className="auth-secure"><Check size={14} />No password needed. You sign in with an OTP.</p></form>}
+  return <AuthFrame eyebrow="ACCOUNT HELP" title="Set a new password" description={`Enter the code we emailed to ${form.email.trim()}.`} footer={footer}>
+    <form className="auth-form" onSubmit={reset} noValidate>
+      <Field label="6-digit code" required error={errors.code}><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={form.code} onChange={(event) => set('code', event.target.value.replace(/\D/g, '').slice(0, 6))} /></Field>
+      <Field label="New password" required error={errors.password} hint="At least 6 characters, with letters and numbers."><input type="password" autoComplete="new-password" value={form.password} onChange={(event) => set('password', event.target.value)} /></Field>
+      <Field label="Confirm new password" required error={errors.confirmPassword}><input type="password" autoComplete="new-password" value={form.confirmPassword} onChange={(event) => set('confirmPassword', event.target.value)} /></Field>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <button className="button button-primary button-full" disabled={busy}>{busy ? 'Saving…' : 'Reset password'}<ArrowRight size={16} /></button>
+      <div className="otp-actions">
+        <button type="button" className="text-link" disabled={busy || cooldown > 0} onClick={() => sendCode()}>{cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}</button>
+        <button type="button" className="text-link" disabled={busy} onClick={() => { setStep('email'); setError('') }}>Change email</button>
+      </div>
+    </form>
   </AuthFrame>
-}
-
-export function ForgotPasswordPage() {
-  return <AuthFrame eyebrow="ACCOUNT HELP" title="Let’s get you back in" description="Password reset email is not enabled yet. Contact Janai support for help."><div className="contact-card"><Mail size={18} /><div><strong>Janai support</strong><a href="mailto:hello@janai.in">hello@janai.in</a></div></div><Link className="button button-primary button-full" to="/contact">Contact support<ArrowRight size={16} /></Link></AuthFrame>
 }
 
 export function AboutPage() {
