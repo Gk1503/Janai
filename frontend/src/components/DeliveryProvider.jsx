@@ -13,7 +13,8 @@ const readSaved = () => { try { return localStorage.getItem(STORAGE_KEY) || '' }
 function PincodeModal({ initial, areas, onSave, onClose }) {
   const [value, setValue] = useState(initial)
   const [location, setLocation] = useState(recentPin)
-  function changeLocation(next) { setLocation(next); rememberPin(next) }
+  // The customer asked to use where they are, so the pincode found there replaces the one shown.
+  function changeLocation(next) { setLocation(next); rememberPin(next); if (next?.place?.postalCode) setValue(next.place.postalCode) }
   const unserved = isPincode(value) && areas.length > 0 && !areas.includes(value)
   function submit(event) {
     event.preventDefault()
@@ -21,7 +22,7 @@ function PincodeModal({ initial, areas, onSave, onClose }) {
   }
   return <Modal title="Where should we deliver?" onClose={onClose}>
     <form className="auth-form" onSubmit={submit}>
-      <LocationPicker value={location} onChange={changeLocation} />
+      <LocationPicker value={location} onChange={changeLocation} addressPincode={value} onUsePincode={setValue} />
       <label className="field"><span>Delivery pincode</span><input inputMode="numeric" autoComplete="postal-code" maxLength={6} value={value} onChange={(event) => setValue(digitsOnly(event.target.value).slice(0, 6))} placeholder="6-digit pincode" /></label>
       {unserved && <div className="form-error" role="alert">Sorry, we don’t deliver to {value} yet.</div>}
       <button className="button button-primary button-full" disabled={!isPincode(value) || unserved}>Confirm pincode</button>
@@ -40,7 +41,8 @@ export function DeliveryProvider({ children }) {
   }, [])
   const saved = user?.addresses?.find((address) => address.isDefault) || user?.addresses?.[0]
   const pincode = chosen || saved?.postalCode || ''
-  const serviceable = !areas.length || !pincode || areas.includes(pincode)
+  const deliversTo = (value) => !areas.length || areas.includes(value)
+  const serviceable = !pincode || deliversTo(pincode)
   const openPrompt = () => setPromptOpen(true)
   // Call before putting something in the cart: asks for a pincode when one is needed.
   function ensureDeliverable() {
@@ -53,7 +55,7 @@ export function DeliveryProvider({ children }) {
     setChosen(value)
     setPromptOpen(false)
   }
-  return <DeliveryContext.Provider value={{ pincode, serviceable, openPrompt, ensureDeliverable }}>
+  return <DeliveryContext.Provider value={{ pincode, serviceable, deliversTo, openPrompt, ensureDeliverable }}>
     {children}
     {promptOpen && <PincodeModal initial={pincode} areas={areas} onSave={save} onClose={() => setPromptOpen(false)} />}
   </DeliveryContext.Provider>

@@ -18,6 +18,7 @@ import promotionRoutes from './routes/promotionRoutes.js';
 import vendorRoutes from './routes/vendorRoutes.js';
 import inventoryRoutes from './routes/inventoryRoutes.js';
 import stockRoutes from './routes/stockRoutes.js';
+import geoRoutes from './routes/geoRoutes.js';
 import { ensureDefaultAdmin } from './config/defaultAdmin.js';
 import { assertOwnerNotUsingDefaultPassword, assertSecureConfig } from './config/startupChecks.js';
 import { legacyEmailIndexPresent } from './config/userIndexes.js';
@@ -49,6 +50,7 @@ app.use('/api/promotions', promotionRoutes);
 app.use('/api/vendors', vendorRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/stock', stockRoutes);
+app.use('/api/geo', geoRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

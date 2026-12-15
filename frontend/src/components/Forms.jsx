@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Check, Clock, MapPin, Plus } from 'lucide-react'
 import api from '../services/api'
 import { LocationPicker } from './LocationPicker'
-import { hasPin, recentPin } from '../utils/location'
+import { describePincode, fillFromPlace, hasPin, pinOnly, recentPin } from '../utils/location'
+import { isPincode, useDelivery } from '../hooks/useDelivery'
 import { useAuth } from '../context/AppContexts'
 import { blankAddress, digitsOnly, formatAddress, hasErrors, mobileDigits, openTimeSlots, validateAddress } from '../utils/validation'
 
@@ -25,18 +26,37 @@ export function TimeSlotField({ value, onChange, date }) {
   return <Field label="Preferred Time" optional hint="We’ll try our best to deliver in this window."><span className="select-wrap"><Clock size={16} /><select value={value} onChange={(event) => onChange(event.target.value)}><option value="">No preference — any time</option>{slots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></span></Field>
 }
 
+// Under the pincode field: whether we deliver there, else India Post's areas for it (or that it does not exist).
+function usePincodeHint(pincode) {
+  const delivery = useDelivery()
+  const [details, setDetails] = useState()
+  const valid = isPincode(pincode)
+  useEffect(() => {
+    if (!valid) return undefined
+    let active = true
+    describePincode(pincode).then((found) => { if (active) setDetails({ ...found, pincode }) }).catch(() => { /* no hint when the lookup is unavailable */ })
+    return () => { active = false }
+  }, [pincode, valid])
+  if (!valid) return undefined
+  if (delivery?.deliversTo && !delivery.deliversTo(pincode)) return <span className="field-warning is-error">Sorry, we don’t deliver to {pincode} yet.</span>
+  if (details?.pincode !== pincode) return undefined
+  if (details.missing) return <span className="field-warning">We couldn’t find this pincode. Please check it.</span>
+  return [details.areas.slice(0, 3).join(', '), [details.district, details.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')
+}
+
 // Full Name / Mobile / House / Area / Landmark / Pincode. `extra` renders after the mobile field (e.g. organization).
 export function AddressFields({ value, onChange, errors = {}, contact = true, extra = null, pin = true }) {
   const set = (key, next) => onChange({ ...value, [key]: next })
+  const pincodeHint = usePincodeHint(value.postalCode || '')
   return <div className="form-grid address-fields">
-    {pin && <LocationPicker value={value.location} onChange={(location) => set('location', location)} />}
+    {pin && <LocationPicker value={value.location} onChange={(location) => onChange(fillFromPlace(value, location))} addressPincode={value.postalCode} onUsePincode={(next) => set('postalCode', next)} />}
     {contact && <><Field label="Full Name" required error={errors.recipient}><input autoComplete="name" value={value.recipient || ''} onChange={(event) => set('recipient', event.target.value)} placeholder="Name of the person receiving" /></Field>
     <Field label="Mobile Number" required error={errors.phone}><PhoneInput value={value.phone || ''} onChange={(next) => set('phone', next)} invalid={Boolean(errors.phone)} /></Field></>}
     {extra}
     <Field label="House / Flat / Building" required wide error={errors.house}><input autoComplete="address-line1" value={value.house || ''} onChange={(event) => set('house', event.target.value)} placeholder="e.g. Flat 302, Green Residency" /></Field>
     <Field label="Street / Area / Locality" required wide error={errors.street}><input autoComplete="address-line2" value={value.street || ''} onChange={(event) => set('street', event.target.value)} placeholder="e.g. MG Road, Kothrud" /></Field>
     <Field label="Landmark" optional error={errors.landmark}><input value={value.landmark || ''} onChange={(event) => set('landmark', event.target.value)} placeholder="e.g. Near City Mall" /></Field>
-    <Field label="Pincode" required error={errors.postalCode}><input type="text" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" placeholder="6-digit pincode" value={value.postalCode || ''} onChange={(event) => set('postalCode', digitsOnly(event.target.value, 6))} aria-invalid={Boolean(errors.postalCode) || undefined} /></Field>
+    <Field label="Pincode" required error={errors.postalCode} hint={pincodeHint}><input type="text" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" placeholder="6-digit pincode" value={value.postalCode || ''} onChange={(event) => set('postalCode', digitsOnly(event.target.value, 6))} aria-invalid={Boolean(errors.postalCode) || undefined} /></Field>
   </div>
 }
 
@@ -49,7 +69,7 @@ const toOrderAddress = (address, user) => ({
   city: address.city || '',
   state: address.state || '',
   postalCode: address.postalCode || '',
-  ...(hasPin(address.location) ? { location: address.location } : {}),
+  ...(hasPin(address.location) ? { location: pinOnly(address.location) } : {}),
 })
 
 // Saved-address selection + new address form shared by Checkout and Confirm Pre-Order.
@@ -57,7 +77,7 @@ export function useDeliveryAddress() {
   const { user, setUser } = useAuth()
   const saved = user?.addresses || []
   const [savedId, setSavedId] = useState(() => (saved.find((item) => item.isDefault) || saved[0])?._id || 'new')
-  const [draft, setDraftState] = useState(() => ({ ...blankAddress, recipient: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), phone: mobileDigits(user?.phone), location: recentPin() }))
+  const [draft, setDraftState] = useState(() => fillFromPlace({ ...blankAddress, recipient: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), phone: mobileDigits(user?.phone) }, recentPin()))
   // A pin added to a saved address that has none; it applies to this order and that address only.
   const [extraPin, setExtraPin] = useState({})
   const [saveDraft, setSaveDraft] = useState(true)
@@ -97,7 +117,7 @@ export function AddressPicker({ state }) {
       {saved.map((item) => <label key={item._id} className={`address-option${savedId === item._id ? ' selected' : ''}`}><input type="radio" name="delivery-address" checked={savedId === item._id} onChange={() => setSavedId(item._id)} /><MapPin size={17} /><span><strong>{item.recipient || item.label || 'Address'}{item.isDefault && <em>Default</em>}</strong><small>{formatAddress(item)}</small>{item.phone && <small>+91 {item.phone}</small>}</span>{savedId === item._id && <Check className="address-check" size={17} />}</label>)}
       <label className={`address-option address-option-new${usingNew ? ' selected' : ''}`}><input type="radio" name="delivery-address" checked={usingNew} onChange={() => setSavedId('new')} /><Plus size={17} /><span><strong>Deliver to a new address</strong></span></label>
     </div>}
-    {!usingNew && !hasPin(selected.location) && <LocationPicker value={extraPin} onChange={setExtraPin} />}
+    {!usingNew && !hasPin(selected.location) && <LocationPicker value={extraPin} onChange={setExtraPin} addressPincode={selected.postalCode} />}
     {usingNew && <div className="address-new"><AddressFields value={draft} onChange={setDraft} errors={errors} /><label className="check-row"><input type="checkbox" checked={saveDraft} onChange={(event) => setSaveDraft(event.target.checked)} />Save this address for next time</label></div>}
   </div>
 }

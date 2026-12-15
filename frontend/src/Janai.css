@@ -106,6 +106,16 @@ body:has(.floating-cart) .site-footer { padding-bottom: 96px; }
 .location-picker { display: grid; gap: 6px; justify-items: start; grid-column: 1 / -1; }
 .location-status { margin: 0; color: var(--muted); font-size: 13px; }
 .location-status a, .location-status button { color: var(--green); font-size: 13px; font-weight: 800; }
+.location-details { display: grid; gap: 6px; justify-self: stretch; }
+.location-place { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--sage-strong); border-radius: 10px; background: var(--sage); color: var(--ink); }
+.location-place svg { flex: none; margin-top: 1px; color: var(--green); }
+.location-place span { display: grid; gap: 2px; min-width: 0; }
+.location-place strong { font-size: 14px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.location-place small { color: var(--accent-ink); font-size: 12.5px; font-weight: 600; }
+.location-note { margin: 0; color: var(--accent-ink); font-size: 13px; font-weight: 600; line-height: 1.4; }
+.location-note .text-link { margin-left: 6px; padding: 0; font-size: 13px; }
+.field-warning { color: var(--accent-ink); font-weight: 600; }
+.field-warning.is-error { color: var(--danger); }
 .rider-pin { color: var(--green); font-weight: 700; }
 .app-dialog-body { display: flex; align-items: flex-start; gap: 12px; }
 .app-dialog-body p { margin: 0 0 8px; }
