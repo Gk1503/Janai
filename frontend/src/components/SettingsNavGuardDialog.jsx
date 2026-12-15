@@ -2,7 +2,7 @@ import { Modal } from './UI'
 
 /**
  * Shown when the owner tries to switch Settings categories while the active form has unsaved changes.
- * Reuses the shared Modal (Escape-to-close, click-outside-to-close, aria wiring already established
+ * Reuses the shared Modal (Escape and X to close, aria wiring already established
  * elsewhere in the admin panel) with both mapped to "Stay Editing" — the one choice that can never lose
  * data. Every action is disabled while a dialog-triggered save is in flight, so it can't be duplicated,
  * interrupted, or raced by a second choice.

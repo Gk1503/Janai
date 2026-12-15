@@ -1,6 +1,8 @@
+import { useToast } from '../context/AppContexts'
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, Search, ShoppingBag, UserCheck, UserPlus, Users } from 'lucide-react'
+import { Eye, Search, ShoppingBag, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
 import api, { getApiError } from '../services/api'
 import { useAuth } from '../context/AppContexts'
 import { EmptyState, Loader, formatPrice } from '../components/UI'
@@ -40,8 +42,11 @@ const METRICS = [
 ]
 
 export default function AdminCustomersPage() {
+  const dialog = useDialog()
+  const toast = useToast()
   const navigate = useNavigate()
-  const { can } = useAuth()
+  const { can, isOwner } = useAuth()
+  const [deletingId, setDeletingId] = useState('')
   const [customers, setCustomers] = useState([])
   const [total, setTotal] = useState(0)
   const [pages, setPages] = useState(1)
@@ -76,6 +81,27 @@ export default function AdminCustomersPage() {
       setStatsError('')
     } catch (requestError) {
       setStatsError(getApiError(requestError))
+    }
+  }
+
+  async function remove(customer) {
+    const name = `${customer.firstName} ${customer.lastName}`.trim() || 'this customer'
+    const hasOrders = Number(customer.totalOrders) > 0
+    const warning = hasOrders
+      ? `Their name, phone, email and addresses will be erased and they can no longer sign in. Their ${customer.totalOrders} order(s) are kept for your records without any personal details. This cannot be undone.`
+      : `Their account, addresses and cart will be permanently removed. This cannot be undone.`
+    if (!(await dialog.confirm({ title: `Delete ${name}?`, message: warning, confirmLabel: 'Delete', danger: true }))) return
+    setDeletingId(customer._id)
+    try {
+      await api.delete(`/admin/customers/${customer._id}`)
+      toast(`${name} was deleted.`)
+      if (customers.length === 1 && page > 1) setPage(page - 1)
+      else await load()
+      loadStats()
+    } catch (requestError) {
+      await dialog.alert({ title: 'Could not delete', message: getApiError(requestError) })
+    } finally {
+      setDeletingId('')
     }
   }
 
@@ -123,7 +149,7 @@ export default function AdminCustomersPage() {
                 <td data-label="Total Orders">{customer.totalOrders}</td>
                 <td data-label="Total Spent"><strong>{formatPrice(customer.totalSpent)}</strong></td>
                 <td data-label="Joined On">{formatDate(customer.createdAt)}</td>
-                <td data-label="Actions" className="adm-col-actions"><span className="adm-row-actions"><button type="button" className="table-action is-view" onClick={() => navigate(`/admin/customers/${customer._id}`)}><Eye size={14} />View Details</button></span></td>
+                <td data-label="Actions" className="adm-col-actions"><span className="adm-row-actions"><button type="button" className="table-action is-view" onClick={() => navigate(`/admin/customers/${customer._id}`)}><Eye size={14} />View Details</button>{isOwner && <button type="button" className="table-action danger" disabled={deletingId === customer._id} onClick={() => remove(customer)}><Trash2 size={14} />{deletingId === customer._id ? 'Deleting…' : 'Delete'}</button>}</span></td>
               </tr>)}
             </tbody>
           </table>

@@ -1,6 +1,8 @@
+import { useToast } from '../context/AppContexts'
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Hash, Mail, MapPin, Phone, ShoppingBag, Wallet } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, CalendarDays, Hash, Mail, MapPin, Phone, ShoppingBag, Trash2, Wallet } from 'lucide-react'
 import api, { getApiError } from '../services/api'
 import { useAuth } from '../context/AppContexts'
 import { EmptyState, Loader, formatPrice } from '../components/UI'
@@ -33,8 +35,12 @@ function Pagination({ page, pages, onChange }) {
 }
 
 export default function AdminCustomerDetailPage() {
+  const dialog = useDialog()
+  const toast = useToast()
   const { id } = useParams()
-  const { can } = useAuth()
+  const { can, isOwner } = useAuth()
+  const navigate = useNavigate()
+  const [deleting, setDeleting] = useState(false)
   const [customer, setCustomer] = useState(null)
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
@@ -56,6 +62,23 @@ export default function AdminCustomerDetailPage() {
     }
   }
 
+  async function remove() {
+    const name = `${customer.firstName} ${customer.lastName}`.trim() || 'this customer'
+    const warning = Number(customer.totalOrders) > 0
+      ? `Their name, phone, email and addresses will be erased and they can no longer sign in. Their ${customer.totalOrders} order(s) are kept for your records without any personal details. This cannot be undone.`
+      : `Their account, addresses and cart will be permanently removed. This cannot be undone.`
+    if (!(await dialog.confirm({ title: `Delete ${name}?`, message: warning, confirmLabel: 'Delete', danger: true }))) return
+    setDeleting(true)
+    try {
+      await api.delete(`/admin/customers/${id}`)
+      toast(`${name} was deleted.`)
+      navigate('/admin/customers', { replace: true })
+    } catch (requestError) {
+      await dialog.alert({ title: 'Could not delete', message: getApiError(requestError) })
+      setDeleting(false)
+    }
+  }
+
   useEffect(() => { load() }, [id])
 
   const pages = Math.max(1, Math.ceil(orders.length / PAGE_SIZE))
@@ -72,6 +95,7 @@ export default function AdminCustomerDetailPage() {
     ) : <>
       <div className="adm-page-head">
         <div className="adm-product-cell"><span className="adm-avatar">{initials(customer)}</span><div><h1>{`${customer.firstName} ${customer.lastName}`.trim() || 'Customer'}</h1><p>Customer since {formatDate(customer.createdAt)}</p></div></div>
+        {isOwner && <button type="button" className="table-action danger" disabled={deleting} onClick={remove}><Trash2 size={14} />{deleting ? 'Deleting…' : 'Delete customer'}</button>}
       </div>
 
       {!can('customers:view_contact') && <p className="adm-note">Customer email addresses and phone numbers are partly hidden for your account.</p>}

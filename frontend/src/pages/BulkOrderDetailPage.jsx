@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, MessageSquareText } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -10,6 +11,7 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-IN
 // A customer's own bulk-order request: status, the business's quotation and response, and cancellation
 // while the request is still eligible. The backend only ever returns requests owned by the signed-in account.
 export default function BulkOrderDetailPage() {
+  const dialog = useDialog()
   const { id } = useParams()
   const toast = useToast()
   const [request, setRequest] = useState(null)
@@ -21,7 +23,7 @@ export default function BulkOrderDetailPage() {
   }, [id])
 
   async function cancel() {
-    if (!window.confirm('Cancel this bulk order request?')) return
+    if (!(await dialog.confirm({ title: 'Cancel this request?', message: 'Your bulk order request will be cancelled.', confirmLabel: 'Cancel request', cancelLabel: 'Keep it', danger: true }))) return
     setBusy(true)
     try {
       const { data } = await api.put(`/bulk-orders/${id}/cancel`)

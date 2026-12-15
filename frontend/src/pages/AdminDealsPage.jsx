@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, BadgePercent, Eye, ImageIcon, Package, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import api, { getApiError } from '../services/api'
@@ -239,6 +240,7 @@ function PreviewModal({ promotion, onClose }) {
 }
 
 export default function AdminDealsPage() {
+  const dialog = useDialog()
   const toast = useToast()
   const [section, setSection] = useState('best_deals')
   const [data, setData] = useState(null)
@@ -264,7 +266,7 @@ export default function AdminDealsPage() {
   useEffect(() => { load(section) }, [section]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function changeSwitch(enabled) {
-    if (!enabled && !window.confirm(`Turn off ${info.name}?\n\nCustomers will no longer see its promotions, and its discounts will stop applying in listings, the cart and checkout. Nothing is deleted: your ${info.singular}s come back when you turn it on again.`)) return
+    if (!enabled && !(await dialog.confirm({ title: `Turn off ${info.name}?`, message: `Customers will no longer see its promotions, and its discounts will stop applying in listings, the cart and checkout. Nothing is deleted: your ${info.singular}s come back when you turn it on again.`, confirmLabel: 'Turn off', danger: true }))) return
     setBusy('switch')
     try {
       const { data: payload } = await api.patch('/admin/deals/settings', { [info.flag]: enabled })
@@ -283,7 +285,7 @@ export default function AdminDealsPage() {
   }
 
   async function remove(promotion) {
-    if (!window.confirm(`Delete "${nameOf(promotion, info)}"? This cannot be undone. Orders already placed keep the prices they were charged.`)) return
+    if (!(await dialog.confirm({ title: `Delete "${nameOf(promotion, info)}"?`, message: 'This cannot be undone. Orders already placed keep the prices they were charged.', confirmLabel: 'Delete', danger: true }))) return
     setBusy(promotion._id)
     try { await api.delete(`/admin/deals/${promotion._id}`); toast('Deleted.'); await load() } catch (requestError) { toast(getApiError(requestError), 'error') } finally { setBusy('') }
   }

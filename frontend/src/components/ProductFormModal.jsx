@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, IndianRupee, Image as ImageIcon, ListChecks, Plus, RefreshCw, Save, Star, Store, Trash2, Upload } from 'lucide-react'
 import api, { getApiError } from '../services/api'
@@ -95,6 +96,11 @@ function toVendorEntries(product) {
     lastPurchaseDate: vendor.lastPurchaseDate ? String(vendor.lastPurchaseDate).slice(0, 10) : '',
     notes: vendor.notes || '',
   }))
+}
+
+// Applied while typing: capitalises the first letter without trimming, so spaces can still be typed.
+function capitalizeFirstLetter(value) {
+  return value ? value[0].toUpperCase() + value.slice(1) : value
 }
 
 export function capitalizeFirst(value) {
@@ -212,6 +218,7 @@ export function readImageAsDataUrl(file, maxDimension = 900, quality = 0.82) {
 }
 
 export default function ProductFormModal({ product, onClose, onSaved }) {
+  const dialog = useDialog()
   const toast = useToast()
   const [form, setForm] = useState(() => toFormState(product))
   const [categories, setCategories] = useState([])
@@ -479,7 +486,7 @@ export default function ProductFormModal({ product, onClose, onSaved }) {
         // The product is still part of promotions in a section it was just removed from: say so, and only
         // continue (taking it out of those promotions) if the admin agrees.
         if (requestError.response?.data?.code !== 'PLACEMENT_IN_USE') throw requestError
-        if (!window.confirm(`${requestError.response.data.message}\n\nThe product itself is not deleted. Continue?`)) { setBusy(false); return }
+        if (!(await dialog.confirm({ title: 'Remove from promotions?', message: `${requestError.response.data.message}\n\nThe product itself is not deleted.`, confirmLabel: 'Continue' }))) { setBusy(false); return }
         await api.put(`/products/${product._id}`, { ...payload, removeFromPromotions: true })
       }
       toast(isEdit ? 'Product updated.' : 'Product added.')
@@ -499,7 +506,7 @@ export default function ProductFormModal({ product, onClose, onSaved }) {
         <span className="adm-modal-section-title">Product information</span>
         <div className="adm-soft-section">
           <div className="adm-form-grid">
-            <label className="field field-wide"><span>Product name</span><input required value={form.name} onChange={(event) => setField('name', event.target.value)} onBlur={() => setField('name', capitalizeFirst(form.name))} placeholder="e.g. Potato" /></label>
+            <label className="field field-wide"><span>Product name</span><input required autoCapitalize="sentences" value={form.name} onChange={(event) => setField('name', capitalizeFirstLetter(event.target.value))} onBlur={() => setField('name', capitalizeFirst(form.name))} placeholder="e.g. Potato" /></label>
             <label className="field"><span>Category</span><select required value={form.category} onChange={(event) => setField('category', event.target.value)}>{!categoryOptions.length && <option value="">Loading categories…</option>}{categoryOptions.map((category) => <option key={category.name} value={category.name}>{category.name}</option>)}</select></label>
             <label className="field"><span>Sub-category</span><input list="sub-category-options" value={form.subCategory} onChange={(event) => setField('subCategory', event.target.value)} placeholder="Optional, decides the home page icon" /><datalist id="sub-category-options">{['Leafy Greens', 'Daily Essentials', 'Atta & Rice', 'Dal', 'Oil', 'Masala'].map((option) => <option key={option} value={option} />)}</datalist></label>
             <label className="field"><span>Unit</span><select required value={form.unit} onChange={(event) => setField('unit', event.target.value)}>{UNIT_OPTIONS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</select></label>
@@ -549,8 +556,8 @@ export default function ProductFormModal({ product, onClose, onSaved }) {
         <div className="adm-form-section-head"><IndianRupee size={16} /><h3>Pricing</h3></div>
         <div className="adm-pricing-card">
           <div className="adm-pricing-row">
-            <label className="field"><span>Purchase price (₹)</span><input type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="Cost price" /></label>
-            <label className="field"><span>Selling price (₹)</span><input required type="number" min="0" step="0.01" value={form.price} onChange={(event) => setField('price', event.target.value)} /></label>
+            <label className="field"><span>Purchase price (₹ per {form.unit})</span><div className="adm-price-suffix"><input type="number" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="Cost price" /><small>/ {form.unit}</small></div></label>
+            <label className="field"><span>Selling price (₹ per {form.unit})</span><div className="adm-price-suffix"><input required type="number" min="0" step="0.01" value={form.price} onChange={(event) => setField('price', event.target.value)} /><small>/ {form.unit}</small></div></label>
           </div>
 
           <div className="adm-suggested-box">

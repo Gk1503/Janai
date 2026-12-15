@@ -1,4 +1,10 @@
+import crypto from 'node:crypto';
+import bcrypt from 'bcrypt';
+import BulkOrder from '../models/BulkOrder.js';
+import Cart from '../models/Cart.js';
+import LoginOtp from '../models/LoginOtp.js';
 import Order from '../models/Order.js';
+import PasswordReset from '../models/PasswordReset.js';
 import User from '../models/User.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { orderTypeCondition, viewableOrderTypes } from '../config/permissions.js';
@@ -22,7 +28,7 @@ async function orderTotalsByUser(userIds) {
 
 export const listUsers = asyncHandler(async (req, res) => {
   const { q, role } = req.query;
-  const filter = {};
+  const filter = { deletedAt: null };
   // Only the owner can list owner/staff accounts; staff with customers:view see customers only.
   if (req.user.role !== 'admin') filter.role = 'customer';
   else if (role) filter.role = role;
@@ -72,8 +78,8 @@ export const getCustomerStats = asyncHandler(async (req, res) => {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   const [totalCustomers, newCustomers, customersWithOrders, activeCustomerIds] = await Promise.all([
-    User.countDocuments({ role: 'customer' }),
-    User.countDocuments({ role: 'customer', createdAt: { $gte: startOfMonth } }),
+    User.countDocuments({ role: 'customer', deletedAt: null }),
+    User.countDocuments({ role: 'customer', deletedAt: null, createdAt: { $gte: startOfMonth } }),
     Order.distinct('user'),
     Order.distinct('user', { createdAt: { $gte: thirtyDaysAgo } }),
   ]);
@@ -88,7 +94,7 @@ export const getCustomerStats = asyncHandler(async (req, res) => {
 
 export const getCustomerDetail = asyncHandler(async (req, res) => {
   const customer = await User.findById(req.params.id);
-  if (!customer || (req.user.role !== 'admin' && customer.role !== 'customer')) return res.status(404).json({ message: 'Customer not found.' });
+  if (!customer || customer.deletedAt || (req.user.role !== 'admin' && customer.role !== 'customer')) return res.status(404).json({ message: 'Customer not found.' });
   // Order history is limited to the order types this user may view.
   const orderFilter = { user: customer._id };
   if (req.user.role !== 'admin') orderFilter.orderType = orderTypeCondition(viewableOrderTypes(req.user));
@@ -101,4 +107,33 @@ export const getCustomerDetail = asyncHandler(async (req, res) => {
     customer: maskUser({ ...customer.toSafeJSON(), totalOrders: totals.totalOrders, totalSpent: totals.totalSpent }, req.user),
     orders: orders.map((order) => maskOrder(order, req.user)),
   });
+});
+
+// Owner only. A customer with no orders is removed completely. One with orders keeps those order records
+// (revenue, stock and reports depend on them), so the account is anonymised instead: every personal detail
+// is wiped, sign-in is disabled, and it disappears from the customer list.
+export const deleteCustomer = asyncHandler(async (req, res) => {
+  const customer = await User.findById(req.params.id);
+  if (!customer || customer.role !== 'customer' || customer.deletedAt) return res.status(404).json({ message: 'Customer not found.' });
+
+  const [orders, bulkOrders] = await Promise.all([Order.exists({ user: customer._id }), BulkOrder.exists({ user: customer._id })]);
+  const mobile = typeof customer.phone === 'string' ? customer.phone.replace(/\D/g, '').slice(-10) : '';
+  await Promise.all([
+    Cart.deleteMany({ user: customer._id }),
+    mobile ? LoginOtp.deleteMany({ mobile }) : null,
+    customer.email ? PasswordReset.deleteMany({ email: customer.email }) : null,
+  ]);
+
+  if (!orders && !bulkOrders) {
+    await User.deleteOne({ _id: customer._id });
+    return res.json({ message: 'Customer deleted.', anonymized: false });
+  }
+  await User.updateOne({ _id: customer._id }, {
+    $set: {
+      firstName: 'Deleted', lastName: 'customer', phone: '', addresses: [], isActive: false, deletedAt: new Date(),
+      password: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12),
+    },
+    $unset: { email: '' },
+  });
+  return res.json({ message: 'Customer deleted. Their orders are kept without any personal details.', anonymized: true });
 });

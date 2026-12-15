@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useState } from 'react'
 import { ArrowRight, CalendarDays, ClipboardList, Package, Plus, Save, ShoppingBag, Users, X } from 'lucide-react'
 import api, { getApiError } from '../services/api'
@@ -13,6 +14,7 @@ const productCategories = ['Fruits', 'Vegetables', 'Groceries', 'Combo Packs', '
 const newProduct = { name: '', category: 'Fruits', subCategory: '', description: '', price: '', unit: 'kg', image: '', stock: 0, rating: 4.7, reviews: 0, preOrderAvailable: false, bulkAvailable: false, featured: false }
 
 export default function AdminPage() {
+  const dialog = useDialog()
   const toast = useToast()
   const [tab, setTab] = useState('Overview')
   const [data, setData] = useState({ products: [], orders: [], preorders: [], bulk: [], users: [] })
@@ -34,7 +36,7 @@ export default function AdminPage() {
     try { if (product._id) await api.put(`/products/${product._id}`, payload); else await api.post('/products', payload); toast('Product saved.'); setProduct(null); await load() } catch (requestError) { toast(getApiError(requestError), 'error') } finally { setBusy(false) }
   }
   async function removeProduct(item) {
-    if (!window.confirm(`Remove ${item.name} from the catalog?`)) return
+    if (!(await dialog.confirm({ title: 'Remove product?', message: `Remove ${item.name} from the catalog?`, confirmLabel: 'Remove', danger: true }))) return
     try { await api.delete(`/products/${item._id}`); toast('Product removed.'); await load() } catch (requestError) { toast(getApiError(requestError), 'error') }
   }
   async function orderStatus(order, value) {

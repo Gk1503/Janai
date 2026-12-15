@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getCustomerDetail, getCustomerStats, listUsers, updateUserRole } from '../controllers/adminController.js';
+import { deleteCustomer, getCustomerDetail, getCustomerStats, listUsers, updateUserRole } from '../controllers/adminController.js';
 import { listAdminBulkOrders, resolveBulkOrderItems, setBulkOrderQuotation, updateAdminBulkOrderStatus } from '../controllers/bulkOrderController.js';
 import { assignDeliveryOrder, listDeliveryOrders, listEligibleDeliveryStaff } from '../controllers/deliveryController.js';
 import { listAdminOrders, updateOrderStatus } from '../controllers/orderController.js';
@@ -21,6 +21,7 @@ router.get('/users', requirePermission('customers:view'), listUsers);
 router.get('/customers/stats', requirePermission('customers:view'), getCustomerStats);
 router.get('/customers/:id', requirePermission('customers:view'), getCustomerDetail);
 router.patch('/users/:id/role', requireOwner, updateUserRole);
+router.delete('/customers/:id', requireOwner, deleteCustomer);
 router.get('/orders', requireAnyPermission('orders:view', 'preorders:view', 'bulk:view'), listAdminOrders);
 router.get('/preorders', requirePermission('preorders:view'), (req, res, next) => {
 	req.query.type = 'preorder';

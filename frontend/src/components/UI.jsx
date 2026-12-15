@@ -58,7 +58,9 @@ export function Modal({ title, onClose, children, wide = false }) {
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [onClose])
-  return <div className="adm-modal-overlay" role="presentation" onClick={onClose}>
+  // A click outside the box does nothing, so a half-filled form is never lost by accident. The X button
+  // and Escape close it.
+  return <div className="adm-modal-overlay" role="presentation">
     <div className={`adm-modal${wide ? ' is-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
       <div className="adm-modal-head"><h2>{title}</h2><button type="button" className="adm-icon-button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
       <div className="adm-modal-body">{children}</div>

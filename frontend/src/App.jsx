@@ -8,6 +8,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import RequirePermission from './components/RequirePermission'
 import ScrollToTop from './components/ScrollToTop'
 import { AuthProvider, CartProvider, ToastProvider } from './context/AppContexts'
+import { DialogProvider } from './components/DialogProvider'
 import { DeliveryProvider } from './components/DeliveryProvider'
 import AdminAccountPage from './pages/AdminAccountPage'
 import AdminHomePage from './pages/AdminHomePage'
@@ -40,7 +41,7 @@ import { HomePage, ProductPage, ShopPage } from './pages/StorePages'
 import './Janai.css'
 
 export default function App() {
-  return <ToastProvider><AuthProvider><CartProvider><DeliveryProvider><BrowserRouter><ScrollToTop /><Routes>
+  return <ToastProvider><DialogProvider><AuthProvider><CartProvider><DeliveryProvider><BrowserRouter><ScrollToTop /><Routes>
     <Route element={<Layout />}>
       <Route index element={<HomePage />} />
       <Route path="shop" element={<ShopPage />} />
@@ -133,5 +134,5 @@ export default function App() {
         </Route>
       </Route>
     </Route>
-  </Routes></BrowserRouter></DeliveryProvider></CartProvider></AuthProvider></ToastProvider>
+  </Routes></BrowserRouter></DeliveryProvider></CartProvider></AuthProvider></DialogProvider></ToastProvider>
 }

@@ -459,13 +459,14 @@ describe('PermissionDetailModal (the popup a pill click opens)', () => {
     assert.match(html, /<code>delivery:update<\/code>/);
   });
 
-  it('reuses the shared Modal, so Escape-to-close and click-outside-to-close already work the same as everywhere else in the app', async () => {
+  it('reuses the shared Modal, which closes on Escape and the X button but never on an outside click', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('../src/pages/DeliveryDashboardPage.jsx', import.meta.url), 'utf8');
     assert.match(source, /PermissionDetailModal[\s\S]*?<Modal /);
     const uiSource = readFileSync(new URL('../src/components/UI.jsx', import.meta.url), 'utf8');
     assert.match(uiSource, /key === 'Escape'/, 'Modal must still close on Escape');
-    assert.match(uiSource, /adm-modal-overlay[\s\S]*?onClick=\{onClose\}/, 'Modal must still close on an outside click');
+    assert.ok(!/adm-modal-overlay[^>]*onClick/.test(uiSource), 'Modal must not close on an outside click');
+    assert.match(uiSource, /aria-label="Close"[^>]*onClick=\{onClose\}/, 'Modal must still close with the X button');
   });
 
   it('offers a real link to the already-implemented module for a non-delivery permission (orders:view -> /admin/orders)', () => {

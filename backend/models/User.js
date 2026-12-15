@@ -47,6 +47,9 @@ const userSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   mustChangePassword: { type: Boolean, default: false },
   lastLoginAt: { type: Date },
+  // Set when an owner deletes a customer who still has orders: the personal details are wiped and the
+  // stub is kept only so those order records keep pointing at a valid account. Hidden from customer lists.
+  deletedAt: { type: Date },
   addresses: { type: [addressSchema], default: [] },
 }, { timestamps: true });
 

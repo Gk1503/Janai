@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useEffect, useState } from 'react'
 import { Clock, Package, Plus } from 'lucide-react'
 import api, { getApiError } from '../services/api'
@@ -58,6 +59,7 @@ function emptyPurchaseForm(defaultUnit) {
 // `showForm` state. Every existing caller (ProductFormModal.jsx) omits it, so it defaults to false and
 // behaves exactly as before.
 export function VendorPurchaseHistoryModal({ productId, vendorId, vendorName, unit, autoOpenForm = false, onClose }) {
+  const dialog = useDialog()
   const toast = useToast()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -109,7 +111,7 @@ export function VendorPurchaseHistoryModal({ productId, vendorId, vendorName, un
   }
 
   async function markReceived(purchase) {
-    if (!window.confirm(`Mark this purchase as received? This adds ${purchase.quantity} ${purchase.unit} to stock.`)) return
+    if (!(await dialog.confirm({ title: 'Mark as received?', message: `This adds ${purchase.quantity} ${purchase.unit} to stock.`, confirmLabel: 'Mark received' }))) return
     setReceivingId(purchase._id)
     try {
       await api.patch(`/products/${productId}/vendors/${vendorId}/purchases/${purchase._id}/receive`)
