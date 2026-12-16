@@ -1,5 +1,5 @@
 import { hasPin, mapsPinHref } from '../utils/location'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, CreditCard, MapPin, MessageSquareText, Package, Phone, Plus, ShoppingBag, Trash2, Truck } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { getApiError } from '../services/api'
@@ -11,16 +11,31 @@ import { blankAddress, formatAddress, hasErrors, localDate, validateAddress, val
 
 const formatDate = (value) => new Date(value.length === 10 ? `${value}T00:00:00` : value).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
-function PriceSummary({ subtotal, originalSubtotal = subtotal, children }) {
+// The least a customer must pre-order of a product: its pre-order minimum, else the normal one (null: none).
+export const preOrderMoq = (product) => { const moq = Number(product.preOrderMoq ?? product.normalMoq); return moq > 0 ? moq : null }
+
+const DRAFT_KEY = 'janai_preorder_draft'
+function readPreOrderDraft() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}')
+    return Object.fromEntries(Object.entries(stored).filter(([, quantity]) => Number.isFinite(quantity) && quantity > 0))
+  } catch { return {} }
+}
+function savePreOrderDraft(basket) {
+  try { if (Object.keys(basket).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(basket)); else localStorage.removeItem(DRAFT_KEY) } catch { /* storage unavailable: the draft lasts for this visit only */ }
+}
+
+// `itemsOnly` shows just the items total; the delivery fee is added once the delivery address is known.
+function PriceSummary({ subtotal, originalSubtotal = subtotal, itemsOnly = false, children }) {
   const orderSettings = useOrderSettings()
   const fee = deliveryFeeFor(subtotal, orderSettings)
   const discount = Math.max(0, Math.round((originalSubtotal - subtotal) * 100) / 100)
   return <>
     {discount > 0 && <><div><span>Original subtotal</span><strong>{formatPrice(originalSubtotal)}</strong></div><div className="summary-discount"><span>Offer discount</span><strong>-{formatPrice(discount)}</strong></div></>}
     <div><span>{discount > 0 ? 'Payable subtotal' : 'Subtotal'}</span><strong>{formatPrice(subtotal)}</strong></div>
-    <div><span>Delivery fee</span><strong>{orderSettings.deliveryEnabled ? (fee ? formatPrice(fee) : 'Free') : 'Unavailable'}</strong></div>
-    {orderSettings.deliveryEnabled && fee > 0 && <p className="summary-hint">Add {formatPrice(orderSettings.freeDeliveryThreshold - subtotal)} more for free delivery.</p>}
-    <div className="summary-total"><span>Total Amount</span><strong>{formatPrice(subtotal + fee)}</strong></div>
+    {!itemsOnly && <><div><span>Delivery fee</span><strong>{orderSettings.deliveryEnabled ? (fee ? formatPrice(fee) : 'Free') : 'Unavailable'}</strong></div>
+    {orderSettings.deliveryEnabled && fee > 0 && <p className="summary-hint">Add {formatPrice(orderSettings.freeDeliveryThreshold - subtotal)} more for free delivery.</p>}</>}
+    <div className="summary-total"><span>{itemsOnly ? 'Items total' : 'Total Amount'}</span><strong>{formatPrice(itemsOnly ? subtotal : subtotal + fee)}</strong></div>
     {children}
   </>
 }
@@ -80,21 +95,43 @@ export function CheckoutPage() {
 
 export function PreOrdersPage() {
   const { user } = useAuth()
-  const orderSettings = useOrderSettings()
   const toast = useToast()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [products, setProducts] = useState([])
   const [orders, setOrders] = useState([])
   // { productId: quantity } — the pre-order basket. A ?product= link from a product page starts it off.
-  const [basket, setBasket] = useState(() => { const id = searchParams.get('product'); return id ? { [id]: 1 } : {} })
+  // The basket is a draft. Signed in, it is saved with the account (so it follows the customer to another
+  // device); signed out, it is kept on this device and joins the account draft at sign-in.
+  const linked = searchParams.get('product')
+  const [basket, setBasket] = useState(() => { const draft = readPreOrderDraft(); return linked && !draft[linked] ? { ...draft, [linked]: 1 } : draft })
+  const [draftLoaded, setDraftLoaded] = useState(false) // the account draft has been read, so changes may be saved
+  const wasSignedIn = useRef(false)
+  useEffect(() => {
+    if (user) wasSignedIn.current = true
+    // After signing out, the account's basket must not stay on screen or be kept on this device.
+    if (!user && wasSignedIn.current) { wasSignedIn.current = false; setDraftLoaded(false); setBasket({}); savePreOrderDraft({}); return undefined }
+    if (!user) { setDraftLoaded(false); savePreOrderDraft(basket); return undefined }
+    if (!draftLoaded) return undefined
+    savePreOrderDraft({}) // this device's own copy now lives in the account
+    const timer = setTimeout(() => { api.put('/preorders/draft', { items: Object.entries(basket).map(([productId, quantity]) => ({ productId, quantity })) }).catch(() => { /* kept on screen; saved again at the next change */ }) }, 300)
+    return () => clearTimeout(timer)
+  }, [basket, user?._id, draftLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   const [step, setStep] = useState('select')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   async function load() {
     try {
-      const responses = await Promise.all([api.get('/products', { params: { preOrder: true, limit: 100 } }), user ? api.get('/preorders') : Promise.resolve({ data: { orders: [] } })])
-      setProducts(responses[0].data.products); setOrders(responses[1].data.orders); setError('')
+      const responses = await Promise.all([api.get('/products', { params: { preOrder: true, limit: 100 } }), user ? api.get('/preorders') : Promise.resolve({ data: { orders: [] } }), user ? api.get('/preorders/draft').catch(() => null) : Promise.resolve(null)])
+      setProducts(responses[0].data.products)
+      const saved = Object.fromEntries((responses[2]?.data.draft.items || []).map((item) => [item.productId, item.quantity]))
+      const ids = new Set(responses[0].data.products.map((product) => product._id))
+      const moqs = new Map(responses[0].data.products.map((product) => [product._id, preOrderMoq(product) || 0]))
+      // The account draft wins over what was chosen on this device before signing in; items that can no
+      // longer be pre-ordered are dropped, and quantities below a product's minimum are raised to it.
+      setBasket((current) => Object.fromEntries(Object.entries({ ...current, ...saved }).filter(([id]) => ids.has(id)).map(([id, quantity]) => [id, Math.max(quantity, moqs.get(id))])))
+      if (user && responses[2]) setDraftLoaded(true)
+      setOrders(responses[1].data.orders); setError('')
     } catch (requestError) { setError(getApiError(requestError)) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [user?._id])
@@ -114,16 +151,16 @@ export function PreOrdersPage() {
     try { await api.put(`/preorders/${id}/cancel`); toast('Pre-order cancelled.'); await load() } catch (requestError) { toast(getApiError(requestError), 'error') }
   }
   async function placed(order) {
-    setBasket({}); goTo('select'); toast('Pre-order confirmed.'); navigate(`/orders/${order._id}`)
+    setBasket({}); api.put('/preorders/draft', { items: [] }).catch(() => {}); goTo('select'); toast('Pre-order confirmed.'); navigate(`/orders/${order._id}`)
   }
 
   if (step === 'confirm' && user && lines.length) return <ConfirmPreOrder lines={lines} subtotal={subtotal} onBack={() => goTo('select')} onPlaced={placed} />
 
-  const summary = <aside className="summary-panel preorder-summary" id="preorder-summary"><h2><ShoppingBag size={18} /> Your pre-order</h2>{lines.length ? <><ul className="preorder-lines">{lines.map(({ product, quantity, subtotal: lineTotal }) => <li key={product._id}><ProductImage product={product} /><span className="preorder-line-copy"><strong>{product.name}</strong><small>Quantity: {quantity} {product.unit}</small><small>{formatPrice(unitPriceOf(product))} / {product.unit}{product.offer && <s className="original-price"> {formatPrice(product.price)}</s>}</small></span><span className="preorder-line-total"><small>Subtotal</small><strong>{formatPrice(lineTotal)}</strong></span></li>)}</ul><PriceSummary subtotal={subtotal} originalSubtotal={originalSubtotal}><button type="button" className="button button-primary button-full" onClick={continueToConfirm}>{user ? 'Continue to Confirm' : 'Sign in to Continue'}<ArrowRight size={16} /></button></PriceSummary></> : <p className="muted-copy">Add products from the list to start your pre-order. Prices and totals appear here.</p>}</aside>
+  const summary = <aside className="summary-panel preorder-summary" id="preorder-summary"><h2><ShoppingBag size={18} /> Your pre-order</h2>{lines.length ? <><ul className="preorder-lines">{lines.map(({ product, quantity, subtotal: lineTotal }) => <li key={product._id}><ProductImage product={product} /><span className="preorder-line-copy"><strong>{product.name}</strong><small>Quantity: {quantity} {product.unit}</small><small>{formatPrice(unitPriceOf(product))} / {product.unit}{product.offer && <s className="original-price"> {formatPrice(product.price)}</s>}</small></span><span className="preorder-line-total"><small>Subtotal</small><strong>{formatPrice(lineTotal)}</strong></span></li>)}</ul><PriceSummary itemsOnly subtotal={subtotal} originalSubtotal={originalSubtotal}><button type="button" className="button button-primary button-full" onClick={continueToConfirm}>{user ? 'Continue to Confirm' : 'Sign in to Continue'}<ArrowRight size={16} /></button></PriceSummary></> : <p className="muted-copy">Add products from the list to start your pre-order. Prices and totals appear here.</p>}</aside>
 
   return <div className="preorder-page"><section className="preorder-hero page-container"><div><span className="eyebrow">A LITTLE PLANNING, A LOT OF FRESH</span><h1>Plan Ahead,<br /><span>Stay Fresh</span></h1><p>Order today and schedule your delivery for the date you need.</p><div className="preorder-steps"><span className="done"><i>1</i>Choose Products</span><span><i>2</i>Select Date</span><span><i>3</i>Confirm Order</span></div></div><div className="preorder-hero-image"><img src="/fruit.jpg" alt="Fresh produce for a planned delivery" /></div></section>
-    <section className="page-container preorder-layout"><div className="preorder-products"><div className="section-heading"><div><span className="eyebrow">STEP 1 · PRE-ORDER ITEMS</span><h2>Choose your fresh picks</h2></div></div>{loading ? <Loader /> : error ? <div className="inline-error">{error}</div> : products.length ? <div className="preorder-product-grid">{products.map((product) => <article className={`preorder-product${basket[product._id] ? ' selected' : ''}`} key={product._id}><ProductImage product={product} /><span className="preorder-product-copy"><strong>{product.name}</strong><small>{formatPrice(product.price)} / {product.unit}</small></span>{basket[product._id] ? <QuantitySelector compact min={0} step={0.001} allowTyping value={basket[product._id]} onChange={(value) => setQuantity(product._id, value)} label={`${product.name} quantity`} /> : <button type="button" className="button button-outline preorder-add" onClick={() => setQuantity(product._id, 1)} aria-label={`Add ${product.name} to pre-order`}><Plus size={15} />Add</button>}</article>)}</div> : <EmptyState title="No pre-order items yet" message="Products with pre-order availability will appear here." />}</div>{summary}</section>
-    {itemCount > 0 && <div className="mobile-checkout-bar"><span><small>{itemCount} {itemCount === 1 ? 'item' : 'items'} · Total</small><strong>{formatPrice(subtotal + deliveryFeeFor(subtotal, orderSettings))}</strong></span><button type="button" className="button button-primary" onClick={continueToConfirm}>{user ? 'Continue' : 'Sign in'}<ArrowRight size={16} /></button></div>}
+    <section className="page-container preorder-layout"><div className="preorder-products"><div className="section-heading"><div><span className="eyebrow">STEP 1 · PRE-ORDER ITEMS</span><h2>Choose your fresh picks</h2></div></div>{loading ? <Loader /> : error ? <div className="inline-error">{error}</div> : products.length ? <div className="preorder-product-grid">{products.map((product) => <article className={`preorder-product${basket[product._id] ? ' selected' : ''}`} key={product._id}><ProductImage product={product} /><span className="preorder-product-copy"><strong>{product.name}</strong><small>{formatPrice(product.price)} / {product.unit}</small>{preOrderMoq(product) && <small className="preorder-moq">Minimum order: {preOrderMoq(product)} {product.unit}</small>}</span>{basket[product._id] ? <QuantitySelector compact min={0} minimum={preOrderMoq(product) || 0} step={1} allowTyping value={basket[product._id]} onChange={(value) => setQuantity(product._id, value)} label={`${product.name} quantity`} /> : <button type="button" className="button button-outline preorder-add" onClick={() => setQuantity(product._id, preOrderMoq(product) || 1)} aria-label={`Add ${product.name} to pre-order`}><Plus size={15} />Add</button>}</article>)}</div> : <EmptyState title="No pre-order items yet" message="Products with pre-order availability will appear here." />}</div>{summary}</section>
+    {itemCount > 0 && <div className="mobile-checkout-bar"><span><small>{itemCount} {itemCount === 1 ? 'item' : 'items'} · Items total</small><strong>{formatPrice(subtotal)}</strong></span><button type="button" className="button button-primary" onClick={continueToConfirm}>{user ? 'Continue' : 'Sign in'}<ArrowRight size={16} /></button></div>}
     {user && <section className="page-container preorder-history"><div className="form-panel"><span className="eyebrow">ALREADY PLANNED</span><h2>Your scheduled pre-orders</h2>{orders.length ? orders.map((order) => <article className="preorder-row" key={order._id}><Link to={`/orders/${order._id}`}><strong>{order.items.map((item) => `${item.quantity} ${item.unit} ${item.name}`).join(', ')}</strong><small>Delivery {formatDate(order.deliveryDate)}{order.preferredTimeSlot ? ` · ${order.preferredTimeSlot}` : ''} · {formatPrice(order.totalAmount)}</small><span className={`status-pill status-${order.orderStatus}`}>{order.orderStatus.replaceAll('_', ' ')}</span></Link>{order.orderStatus === 'placed' && <button className="icon-button remove-item" onClick={() => cancel(order._id)} aria-label="Cancel pre-order"><Trash2 size={17} /></button>}</article>) : <p className="muted-copy">Upcoming pre-orders will appear here.</p>}</div></section>}
   </div>
 }

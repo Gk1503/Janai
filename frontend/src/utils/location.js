@@ -76,6 +76,19 @@ export function fillFromPlace(address, location) {
   return { ...address, ...Object.fromEntries(filled), location }
 }
 
+// Fills an empty city and state from the region of a typed pincode, the same way: a field is filled when
+// it is empty or still holds what the previous pincode filled in. Returns the same object when nothing changes.
+export function fillFromPincode(address, details, previous) {
+  if (!details || details.missing) return address
+  const next = { city: details.district || '', state: details.state || '' }
+  const changes = {}
+  for (const key of ['city', 'state']) {
+    const current = String(address[key] || '').trim()
+    if (next[key] && next[key] !== current && (!current || current === previous?.[key])) changes[key] = next[key]
+  }
+  return Object.keys(changes).length ? { ...address, ...changes } : address
+}
+
 // What is sent to the server for a pin. The place found for it fills the address fields instead.
 export const pinOnly = ({ lat, lng, accuracy }) => ({ lat, lng, ...(Number.isFinite(accuracy) ? { accuracy } : {}) })
 

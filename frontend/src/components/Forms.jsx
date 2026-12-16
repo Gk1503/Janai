@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Clock, MapPin, Plus } from 'lucide-react'
 import api from '../services/api'
 import { LocationPicker } from './LocationPicker'
-import { describePincode, fillFromPlace, hasPin, pinOnly, recentPin } from '../utils/location'
+import { fillFromPincode, fillFromPlace, hasPin, pinOnly, recentPin } from '../utils/location'
 import { isPincode, useDelivery } from '../hooks/useDelivery'
+import { usePincodeDetails } from '../hooks/usePincodeDetails'
 import { useAuth } from '../context/AppContexts'
 import { blankAddress, digitsOnly, formatAddress, hasErrors, mobileDigits, openTimeSlots, validateAddress } from '../utils/validation'
 
@@ -27,19 +28,10 @@ export function TimeSlotField({ value, onChange, date }) {
 }
 
 // Under the pincode field: whether we deliver there, else India Post's areas for it (or that it does not exist).
-function usePincodeHint(pincode) {
-  const delivery = useDelivery()
-  const [details, setDetails] = useState()
-  const valid = isPincode(pincode)
-  useEffect(() => {
-    if (!valid) return undefined
-    let active = true
-    describePincode(pincode).then((found) => { if (active) setDetails({ ...found, pincode }) }).catch(() => { /* no hint when the lookup is unavailable */ })
-    return () => { active = false }
-  }, [pincode, valid])
-  if (!valid) return undefined
+function pincodeHint(pincode, details, delivery) {
+  if (!isPincode(pincode)) return undefined
   if (delivery?.deliversTo && !delivery.deliversTo(pincode)) return <span className="field-warning is-error">Sorry, we don’t deliver to {pincode} yet.</span>
-  if (details?.pincode !== pincode) return undefined
+  if (!details) return undefined
   if (details.missing) return <span className="field-warning">We couldn’t find this pincode. Please check it.</span>
   return [details.areas.slice(0, 3).join(', '), [details.district, details.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')
 }
@@ -47,7 +39,16 @@ function usePincodeHint(pincode) {
 // Full Name / Mobile / House / Area / Landmark / Pincode. `extra` renders after the mobile field (e.g. organization).
 export function AddressFields({ value, onChange, errors = {}, contact = true, extra = null, pin = true }) {
   const set = (key, next) => onChange({ ...value, [key]: next })
-  const pincodeHint = usePincodeHint(value.postalCode || '')
+  const delivery = useDelivery()
+  const details = usePincodeDetails(value.postalCode || '')
+  // A typed pincode names its city and state; remember what it filled so a different pincode can replace it.
+  const filled = useRef()
+  useEffect(() => {
+    const next = fillFromPincode(value, details, filled.current)
+    if (next === value) return
+    filled.current = { city: next.city, state: next.state }
+    onChange(next)
+  }, [details]) // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="form-grid address-fields">
     {pin && <LocationPicker value={value.location} onChange={(location) => onChange(fillFromPlace(value, location))} addressPincode={value.postalCode} onUsePincode={(next) => set('postalCode', next)} />}
     {contact && <><Field label="Full Name" required error={errors.recipient}><input autoComplete="name" value={value.recipient || ''} onChange={(event) => set('recipient', event.target.value)} placeholder="Name of the person receiving" /></Field>
@@ -56,7 +57,7 @@ export function AddressFields({ value, onChange, errors = {}, contact = true, ex
     <Field label="House / Flat / Building" required wide error={errors.house}><input autoComplete="address-line1" value={value.house || ''} onChange={(event) => set('house', event.target.value)} placeholder="e.g. Flat 302, Green Residency" /></Field>
     <Field label="Street / Area / Locality" required wide error={errors.street}><input autoComplete="address-line2" value={value.street || ''} onChange={(event) => set('street', event.target.value)} placeholder="e.g. MG Road, Kothrud" /></Field>
     <Field label="Landmark" optional error={errors.landmark}><input value={value.landmark || ''} onChange={(event) => set('landmark', event.target.value)} placeholder="e.g. Near City Mall" /></Field>
-    <Field label="Pincode" required error={errors.postalCode} hint={pincodeHint}><input type="text" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" placeholder="6-digit pincode" value={value.postalCode || ''} onChange={(event) => set('postalCode', digitsOnly(event.target.value, 6))} aria-invalid={Boolean(errors.postalCode) || undefined} /></Field>
+    <Field label="Pincode" required error={errors.postalCode} hint={pincodeHint(value.postalCode || '', details, delivery)}><input type="text" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" placeholder="6-digit pincode" value={value.postalCode || ''} onChange={(event) => set('postalCode', digitsOnly(event.target.value, 6))} aria-invalid={Boolean(errors.postalCode) || undefined} /></Field>
   </div>
 }
 

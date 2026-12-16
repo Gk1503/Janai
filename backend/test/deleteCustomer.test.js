@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import BulkOrder from '../models/BulkOrder.js';
 import Cart from '../models/Cart.js';
+import PreOrderDraft from '../models/PreOrderDraft.js';
 import LoginOtp from '../models/LoginOtp.js';
 import Order from '../models/Order.js';
 import PasswordReset from '../models/PasswordReset.js';
@@ -18,7 +19,7 @@ function run(handler, params) {
 }
 
 function setup({ user, orders = false, bulk = false }) {
-  const originals = { findById: User.findById, deleteOne: User.deleteOne, updateOne: User.updateOne, order: Order.exists, bulk: BulkOrder.exists, cart: Cart.deleteMany, otp: LoginOtp.deleteMany, reset: PasswordReset.deleteMany };
+  const originals = { findById: User.findById, deleteOne: User.deleteOne, updateOne: User.updateOne, order: Order.exists, bulk: BulkOrder.exists, cart: Cart.deleteMany, draft: PreOrderDraft.deleteMany, otp: LoginOtp.deleteMany, reset: PasswordReset.deleteMany };
   const log = { deleted: [], updated: [], cart: 0, otp: [], reset: [] };
   User.findById = async () => user;
   User.deleteOne = async (filter) => { log.deleted.push(filter); };
@@ -26,9 +27,10 @@ function setup({ user, orders = false, bulk = false }) {
   Order.exists = async () => (orders ? { _id: 'o' } : null);
   BulkOrder.exists = async () => (bulk ? { _id: 'b' } : null);
   Cart.deleteMany = async () => { log.cart += 1; };
+  PreOrderDraft.deleteMany = async () => {};
   LoginOtp.deleteMany = async (filter) => { log.otp.push(filter); };
   PasswordReset.deleteMany = async (filter) => { log.reset.push(filter); };
-  return { log, restore: () => { User.findById = originals.findById; User.deleteOne = originals.deleteOne; User.updateOne = originals.updateOne; Order.exists = originals.order; BulkOrder.exists = originals.bulk; Cart.deleteMany = originals.cart; LoginOtp.deleteMany = originals.otp; PasswordReset.deleteMany = originals.reset; } };
+  return { log, restore: () => { User.findById = originals.findById; User.deleteOne = originals.deleteOne; User.updateOne = originals.updateOne; Order.exists = originals.order; BulkOrder.exists = originals.bulk; Cart.deleteMany = originals.cart; PreOrderDraft.deleteMany = originals.draft; LoginOtp.deleteMany = originals.otp; PasswordReset.deleteMany = originals.reset; } };
 }
 
 const customer = (extra = {}) => ({ _id: 'c1', role: 'customer', phone: '9876500000', email: 'a@b.co', ...extra });

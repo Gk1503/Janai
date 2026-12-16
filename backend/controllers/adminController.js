@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import BulkOrder from '../models/BulkOrder.js';
 import Cart from '../models/Cart.js';
+import PreOrderDraft from '../models/PreOrderDraft.js';
 import LoginOtp from '../models/LoginOtp.js';
 import Order from '../models/Order.js';
 import PasswordReset from '../models/PasswordReset.js';
@@ -120,6 +121,7 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
   const mobile = typeof customer.phone === 'string' ? customer.phone.replace(/\D/g, '').slice(-10) : '';
   await Promise.all([
     Cart.deleteMany({ user: customer._id }),
+    PreOrderDraft.deleteMany({ user: customer._id }),
     mobile ? LoginOtp.deleteMany({ mobile }) : null,
     customer.email ? PasswordReset.deleteMany({ email: customer.email }) : null,
   ]);

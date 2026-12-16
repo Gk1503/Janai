@@ -66,6 +66,25 @@ describe('fillFromPlace', () => {
   });
 });
 
+describe('fillFromPincode', () => {
+  const details = { pincode: '411038', areas: ['Kothrud', 'Karve Road'], district: 'Pune', state: 'Maharashtra' };
+  it('fills an empty city and state from the pincode, and never overwrites typed ones', () => {
+    const next = location.fillFromPincode(blank, details);
+    assert.equal(next.city, 'Pune');
+    assert.equal(next.state, 'Maharashtra');
+    const typed = { ...blank, city: 'Pimpri', state: 'MH' };
+    assert.equal(location.fillFromPincode(typed, details), typed);
+  });
+
+  it('replaces what the previous pincode filled in, and ignores an unknown pincode', () => {
+    const first = location.fillFromPincode(blank, details);
+    const moved = location.fillFromPincode(first, { ...details, district: 'Delhi', state: 'Delhi' }, { city: 'Pune', state: 'Maharashtra' });
+    assert.equal(moved.city, 'Delhi');
+    assert.equal(location.fillFromPincode(blank, { missing: true }), blank);
+    assert.equal(location.fillFromPincode(blank, undefined), blank);
+  });
+});
+
 describe('getCurrentLocation', () => {
   function fakeGeolocation(readings) {
     let cleared = false;

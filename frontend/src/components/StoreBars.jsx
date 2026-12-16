@@ -9,8 +9,8 @@ export function DeliveryBar() {
   const delivery = useDelivery()
   const { deliveryEnabled } = useOrderSettings()
   if (!delivery) return null
-  const { pincode, serviceable, openPrompt } = delivery
-  const where = !pincode ? 'Set your delivery pincode' : serviceable ? `Deliver to ${pincode}` : `Not delivering to ${pincode}`
+  const { pincode, area, serviceable, openPrompt } = delivery
+  const where = !pincode ? 'Set your delivery pincode' : serviceable ? `Deliver to ${area ? `${area} ` : ''}${pincode}` : `Not delivering to ${area ? `${area} ` : ''}${pincode}`
   return <button type="button" className={`delivery-bar page-container${serviceable ? '' : ' is-unserved'}`} onClick={openPrompt}>
     <MapPin size={15} /><strong>{where}</strong><ChevronDown size={14} />
     <span>{deliveryEnabled ? `Next slot: ${nextDeliverySlot()}` : 'Delivery unavailable'}</span>
