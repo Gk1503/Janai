@@ -2268,12 +2268,12 @@ describe('delivery login branding follows General Settings (Step 5)', () => {
     assert.ok(!html.includes('alt=""') && !html.includes('undefined') && !html.includes('null'));
   });
 
-  it('remains OTP-only: shows the mobile-number form, no password field, same footer links', async () => {
+  it('signs in with a delivery ID and password (no OTP), with the same footer links', async () => {
     const html = await renderDeliveryLoginWith({ businessName: 'Fresh Mart', logo: '' });
     assert.match(html, /Delivery Partner Login/);
-    assert.match(html, /Registered Mobile Number/);
-    assert.match(html, /Send OTP/);
-    assert.ok(!html.includes('type="password"'), 'no password field may appear on the rider login');
+    assert.match(html, /Delivery ID/);
+    assert.match(html, /type="password"/);
+    assert.ok(!/OTP|Registered Mobile Number/.test(html), 'the rider login no longer uses an OTP');
     assert.match(html, /Customer sign in/);
     assert.match(html, /Admin sign in/);
     assert.match(html, /Only active delivery staff accounts can sign in here\./);
