@@ -13,6 +13,8 @@ import {
 } from '../utils/bulkOrderWorkflow.js';
 import { actorName, readStock } from './stockController.js';
 import { transactionHelper } from '../utils/withTransaction.js';
+import { publishLiveEvent } from '../realtime/publish.js';
+import { bulkRequestedEvent, bulkStatusEvent } from '../realtime/events.js';
 
 const MAX_REQUIRED_DATE_DAYS = 730;
 
@@ -48,6 +50,7 @@ export const createBulkOrder = asyncHandler(async (req, res) => {
     name: name.trim(), phone: mobile, email: email.trim(), organization: organization.trim(), orderType,
     products: checked.lines, requiredDate: date, deliveryAddress: deliveryAddress.trim(), additionalRequirements: additionalRequirements.trim(),
   });
+  publishLiveEvent(bulkRequestedEvent(request));
   res.status(201).json({ request: presentBulkForCustomer(request), message: 'Bulk order request submitted.' });
 });
 
@@ -73,6 +76,7 @@ export const cancelBulkOrder = asyncHandler(async (req, res) => {
   // Conditional on the status just validated and on ownership, so a concurrent staff decision cannot be overwritten.
   const request = await BulkOrder.findOneAndUpdate({ _id: current.id, user: req.user.id, status: current.status }, update, { new: true, runValidators: true });
   if (!request) return res.status(409).json({ message: 'This request was just updated. Refresh and try again.' });
+  publishLiveEvent(bulkStatusEvent(request, req.user, { byCustomer: true }));
   res.json({ request: presentBulkForCustomer(request), message: 'Bulk order request cancelled.' });
 });
 
@@ -229,6 +233,7 @@ async function changeRequestStatus(req, res, { includeHistory }) {
     if (!request) return res.status(409).json({ message: 'This request was just updated by someone else. Refresh and try again.' });
   }
 
+  publishLiveEvent(bulkStatusEvent(request, req.user));
   if (current.status === 'Approved' && target === 'Rejected') {
     const { failed } = await restoreBulkOrderStockTransactionally(request, req.user);
     if (failed) {
@@ -301,5 +306,6 @@ export const setBulkOrderQuotation = asyncHandler(async (req, res) => {
   update.$set.quotation = built.quotation;
   const request = await BulkOrder.findOneAndUpdate({ _id: current.id, status: current.status }, update, { new: true, runValidators: true }).select('+statusHistory');
   if (!request) return res.status(409).json({ message: 'This request was just updated by someone else. Refresh and try again.' });
+  publishLiveEvent(bulkStatusEvent(request, req.user));
   res.json({ request: withPresentedHistory(maskBulkOrder(request, req.user), req.user, true), message: 'Quotation saved.' });
 });

@@ -5,6 +5,7 @@ import { PERMISSIONS, PERMISSION_LIST, ROLE_PRESETS, sanitizePermissions, valida
 import {
   normalizeLoginId, normalizeOptionalEmail, normalizeOptionalMobile, splitFullName, validateTemporaryPassword,
 } from '../utils/staffValidation.js';
+import { resyncUserSockets } from '../realtime/socketServer.js';
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasPreset = (key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(ROLE_PRESETS, key);
@@ -219,7 +220,9 @@ export const updateStaffPermissions = asyncHandler(async (req, res) => {
   user.permissions = validated.permissions;
   if (req.body.preset !== undefined) user.staffRole = req.body.preset;
   await user.save();
-  // Access follows from the stored list on the next request; no token invalidation is needed.
+  // Access follows from the stored list on the next request; no token invalidation is needed. Live
+  // connections are re-scoped now, since they do not make requests of their own.
+  void resyncUserSockets(user._id);
   return res.json({ staff: toStaffDTO(user) });
 });
 
@@ -231,6 +234,7 @@ export const updateStaffStatus = asyncHandler(async (req, res) => {
   if (!user) return res.status(404).json({ message: 'Staff account not found.' });
   user.isActive = req.body.isActive;
   await user.save();
+  void resyncUserSockets(user._id);
   return res.json({ staff: toStaffDTO(user), message: req.body.isActive ? 'Account reactivated.' : 'Account deactivated. Their access is blocked immediately.' });
 });
 
@@ -244,5 +248,6 @@ export const resetStaffPassword = asyncHandler(async (req, res) => {
   user.password = password.value; // hashed by the pre-save hook; the plain value is never stored or returned
   user.mustChangePassword = true;
   await user.save();
+  void resyncUserSockets(user._id);
   return res.json({ staff: toStaffDTO(user), message: 'Password reset. They must choose a new password at next sign-in.' });
 });

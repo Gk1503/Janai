@@ -8,16 +8,29 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/access-control.test.mjs tests/deals.test.mjs tests/location.test.mjs"
+    "test": "node --test tests/access-control.test.mjs tests/deals.test.mjs tests/location.test.mjs tests/staff-app.test.mjs",
+    "dev:app": "vite --mode app",
+    "build:app": "vite build --mode app",
+    "android:sync": "npm run build:app && cap sync android",
+    "android:open": "cap open android",
+    "android:apk": "npm run android:sync && node scripts/build-apk.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
     "axios": "^1.20.0",
     "lucide-react": "^1.52.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.4",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",

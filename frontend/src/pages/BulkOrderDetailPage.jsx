@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, MessageSquareText } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import api, { getApiError } from '../services/api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { useToast } from '../context/AppContexts'
 import { EmptyState, formatPrice, Loader } from '../components/UI'
 
@@ -21,6 +22,8 @@ export default function BulkOrderDetailPage() {
   useEffect(() => {
     api.get(`/bulk-orders/${id}`).then(({ data }) => setRequest(data.request)).catch((requestError) => setError(getApiError(requestError)))
   }, [id])
+  // A quotation or decision from the business shows up without reloading the page.
+  useLiveRefresh(['bulk'], () => api.get(`/bulk-orders/${id}`).then(({ data }) => setRequest(data.request)).catch(() => {}))
 
   async function cancel() {
     if (!(await dialog.confirm({ title: 'Cancel this request?', message: 'Your bulk order request will be cancelled.', confirmLabel: 'Cancel request', cancelLabel: 'Keep it', danger: true }))) return

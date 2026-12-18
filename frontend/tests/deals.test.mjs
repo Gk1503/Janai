@@ -328,7 +328,7 @@ describe('there is only one Best Deals and one Seasonal Deals implementation', (
   it('promotions are managed only through the Deals Management admin API', () => {
     assert.deepEqual(filesWith(/api\.\w+\([`'"]\/admin\/deals/), ['components/DealProductPicker.jsx', 'pages/AdminDealsPage.jsx'], 'only Deals Management (its page and product picker) calls the admin deals API');
     assert.deepEqual(filesWith(/label: 'Deals Management'/), ['components/adminNavigation.js'], 'one sidebar entry');
-    assert.deepEqual(filesWith(/path="admin\/deals"/), ['App.jsx'], 'one route');
+    assert.deepEqual(filesWith(/path="admin\/deals"/), ['routes/StaffRoutes.jsx'], 'one route, shared by the website and the staff app');
   });
 });
 

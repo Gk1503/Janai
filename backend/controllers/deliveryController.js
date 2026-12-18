@@ -6,6 +6,8 @@ import { DELIVERY_ELIGIBLE_STATUSES, DELIVERY_TRANSITIONS, hasPermission, orderT
 import { dispatchStatusNotification } from '../utils/orderNotifications.js';
 import { maskOrder, maskOrderForAssignedRider } from '../utils/privacy.js';
 import { buildStatusEntry, statusUpdateWithAudit, withPresentedHistory } from '../utils/statusAudit.js';
+import { publishLiveEvent } from '../realtime/publish.js';
+import { deliveryAssignedEvent, orderStatusEvent } from '../realtime/events.js';
 
 // Orders eligible for delivery handling: normal and pre-orders that have reached (or finished) the
 // delivery stage of the existing workflow. Bulk orders use their own separate status workflow and are
@@ -51,6 +53,7 @@ export const assignDeliveryOrder = asyncHandler(async (req, res) => {
     { new: true, runValidators: true },
   ).select('+statusHistory').populate('user', 'firstName lastName email phone').populate('assignedDeliveryStaff', 'firstName lastName adminId');
   if (!order) return res.status(409).json({ message: 'This order can no longer be assigned (it may already be delivered or cancelled).' });
+  publishLiveEvent(deliveryAssignedEvent(order, req.user, assignee));
 
   res.json({ order: withPresentedHistory(maskOrder(order, req.user), req.user, true), message: assignee ? `Assigned to ${assignee.firstName} ${assignee.lastName}`.trim() + '.' : 'Delivery assignment cleared.' });
 });
@@ -106,5 +109,6 @@ export const updateMyDeliveryOrderStatus = asyncHandler(async (req, res) => {
   // Past the assigned-rider check and the conditional update, so the transition genuinely happened and
   // only the winning request notifies. Fire-and-forget: an SMS failure can never undo this transition.
   dispatchStatusNotification(order);
+  publishLiveEvent(orderStatusEvent(order, req.user, current.orderStatus));
   res.json({ order: withPresentedHistory(maskOrderForAssignedRider(order, req.user), req.user, true) });
 });

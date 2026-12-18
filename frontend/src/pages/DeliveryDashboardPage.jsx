@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, CheckCircle2, Clock, MapPin, Navigation, Phone, ShieldCheck, Truck, Wallet } from 'lucide-react'
 import api, { getApiError } from '../services/api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { useAuth, useToast } from '../context/AppContexts'
 import { EmptyState, Loader, Modal, formatPrice } from '../components/UI'
 import { adminNavigation } from '../components/adminNavigation'
@@ -186,19 +187,22 @@ export default function DeliveryDashboardPage() {
   const [busyId, setBusyId] = useState(null)
   const [confirmTarget, setConfirmTarget] = useState(null)
 
-  async function load() {
-    setLoading(true)
+  // quiet: a live refresh (a new assignment, a change by the shop) keeps the list on screen, with no
+  // spinner and no error banner if it fails.
+  async function load({ quiet = false } = {}) {
+    if (!quiet) setLoading(true)
     try {
       const { data } = await api.get('/delivery/my-orders')
       setOrders(data.orders)
       setError('')
     } catch (requestError) {
-      setError(getApiError(requestError))
+      if (!quiet) setError(getApiError(requestError))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }
   useEffect(() => { load() }, [])
+  useLiveRefresh(['delivery'], () => load({ quiet: true }))
 
   async function advance(order, nextStatus) {
     setBusyId(order._id)

@@ -5,6 +5,9 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { sendAuth } from '../utils/token.js';
 import { passwordProblem } from '../utils/passwordPolicy.js';
 import { clearAdminLoginFailures, recordAdminLoginFailure } from '../utils/loginRateLimit.js';
+import { publishLiveEvent } from '../realtime/publish.js';
+import { customerRegisteredEvent } from '../realtime/events.js';
+import { resyncUserSockets } from '../realtime/socketServer.js';
 
 // Customers sign in and register with a mobile number and a password (SMS codes are switched off).
 function normalizeMobile(value) {
@@ -36,6 +39,7 @@ export const register = asyncHandler(async (req, res) => {
   // index never sees it and multiple email-less customers can register without a duplicate-key error.
   if (trimmedEmail) payload.email = trimmedEmail;
   const user = await User.create(payload);
+  publishLiveEvent(customerRegisteredEvent(user));
   return sendAuth(res, user, 201);
 });
 
@@ -85,6 +89,8 @@ export const changePassword = asyncHandler(async (req, res) => {
   user.password = newPassword;
   user.mustChangePassword = false;
   await user.save();
+  // A finished forced change widens what the account may hear live, so its open connections catch up.
+  void resyncUserSockets(user._id);
   res.json({ user: user.toSafeJSON(), message: 'Password updated.' });
 });
 

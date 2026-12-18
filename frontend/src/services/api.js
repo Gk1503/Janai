@@ -1,14 +1,17 @@
 import axios from 'axios'
+import { apiBaseUrl } from './server'
 
 export const TOKEN_KEY = 'janai_token'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: apiBaseUrl(),
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
 })
 
 api.interceptors.request.use((config) => {
+  // Read per request: in the staff app the server address can be changed while the app is running.
+  config.baseURL = apiBaseUrl()
   const token = localStorage.getItem(TOKEN_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config

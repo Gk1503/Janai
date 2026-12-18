@@ -1,0 +1,32 @@
+/* Staff app only (app.html). Builds on Janai.css: the admin panel and rider portal look the same as on the
+   website, with a phone-style bottom tab bar and app-like touch behaviour. */
+body.staff-app { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+body.staff-app :where(button, a, .app-tab) { touch-action: manipulation; }
+
+/* First launch and sign-in */
+.app-auth-page { padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.app-auth-page > .button { margin-top: 12px; }
+.app-auth-icon { display: inline-grid; place-items: center; width: 52px; height: 52px; margin-inline: auto; border-radius: 16px; background: var(--light-green); color: var(--green); }
+.app-hint { margin-top: -4px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.app-hint code { padding: 1px 5px; border-radius: 5px; background: #f1f3f1; font-size: 12px; }
+.rider-auth-card .button-outline.button-full { margin-top: 8px; }
+
+/* Bottom tab bar (phones and small tablets; wider screens keep the side menu visible) */
+.app-tabbar { display: none; }
+@media (max-width: 900px) {
+  .adm-shell.has-bottom-bar .adm-body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .app-tabbar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 40; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(255, 255, 255, .98); box-shadow: 0 -6px 18px rgba(15, 77, 42, .06); }
+  .app-tab { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 2px; border: 0; border-radius: 12px; background: transparent; color: #6f7d72; font-size: 11px; font-weight: 700; }
+  .app-tab > span:last-child { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+  .app-tab.active { color: var(--green); }
+  .app-tab.active svg { stroke-width: 2.4; }
+  .app-tab:active { background: var(--light-green); }
+  .app-tab-icon { position: relative; display: inline-grid; place-items: center; }
+  .app-tab-badge { position: absolute; top: -5px; left: 13px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; }
+  /* The side menu still opens from "More"; on top of the tab bar. */
+  .has-bottom-bar .adm-sidebar { z-index: 60; }
+  .has-bottom-bar .adm-backdrop { z-index: 55; }
+}
+
+/* Rider portal: keep the header clear of the status bar on edge-to-edge phones. */
+body.staff-app .rider-main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }

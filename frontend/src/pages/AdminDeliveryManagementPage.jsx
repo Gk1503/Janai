@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Boxes, CheckCircle2, Clock, Eye, Truck, UserPlus } from 'lucide-react'
 import api, { getApiError } from '../services/api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { useAuth, useToast } from '../context/AppContexts'
 import { DELIVERY_TRANSITIONS, orderActions } from '../utils/permissions'
 import { EmptyState, Loader, Modal } from '../components/UI'
@@ -78,20 +79,22 @@ export default function AdminDeliveryManagementPage() {
   const [assignTarget, setAssignTarget] = useState(null)
   const [busyId, setBusyId] = useState(null)
 
-  async function load() {
-    setLoading(true)
+  // quiet: a live refresh keeps the list on screen, with no spinner and no error banner if it fails.
+  async function load({ quiet = false } = {}) {
+    if (!quiet) setLoading(true)
     try {
       const [ordersRes, staffRes] = await Promise.all([api.get('/admin/delivery/orders'), api.get('/admin/delivery/staff')])
       setOrders(ordersRes.data.orders)
       setEligibleStaff(staffRes.data.staff)
       setError('')
     } catch (requestError) {
-      setError(getApiError(requestError))
+      if (!quiet) setError(getApiError(requestError))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }
   useEffect(() => { load() }, [])
+  useLiveRefresh(['delivery'], () => load({ quiet: true }))
   useEffect(() => { setPage(1) }, [search, tab, dateFilter])
 
   function applyUpdatedOrder(updated) {

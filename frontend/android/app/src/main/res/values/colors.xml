@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Janai green, the same as the website (the "green" colour variable in src/Janai.css). -->
+    <color name="janai_green">#176B3A</color>
+    <color name="colorPrimary">#176B3A</color>
+    <color name="colorPrimaryDark">#0F4D2A</color>
+    <color name="colorAccent">#3FAE19</color>
+</resources>

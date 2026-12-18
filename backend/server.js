@@ -19,6 +19,9 @@ import vendorRoutes from './routes/vendorRoutes.js';
 import inventoryRoutes from './routes/inventoryRoutes.js';
 import stockRoutes from './routes/stockRoutes.js';
 import geoRoutes from './routes/geoRoutes.js';
+import activityRoutes from './routes/activityRoutes.js';
+import deviceRoutes from './routes/deviceRoutes.js';
+import { attachRealtime } from './realtime/socketServer.js';
 import { ensureDefaultAdmin } from './config/defaultAdmin.js';
 import { assertOwnerNotUsingDefaultPassword, assertSecureConfig } from './config/startupChecks.js';
 import { legacyEmailIndexPresent } from './config/userIndexes.js';
@@ -28,6 +31,10 @@ import { mountSmsGateway, startSmsGatewayJobs } from './smsGateway/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 const app = express();
+// Behind a reverse proxy (nginx on the VPS) every request arrives from the proxy's address, which would
+// make the per-IP login throttling (utils/loginRateLimit.js) lock out everyone at once. TRUST_PROXY tells
+// Express which proxy to believe for the real client address, e.g. TRUST_PROXY=loopback.
+if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
 mountSmsGateway(app);
 app.use(cors());
 // Default body limit (100kb) is too small for products with several base64-encoded
@@ -51,6 +58,8 @@ app.use('/api/vendors', vendorRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/stock', stockRoutes);
 app.use('/api/geo', geoRoutes);
+app.use('/api/activity', activityRoutes);
+app.use('/api/devices', deviceRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
@@ -79,7 +88,11 @@ connectDB()
   .then(warnAboutLegacyEmailIndex)
   .then(warnAboutLegacyMobileIndex)
   .then(ensureDefaultCategories)
-  .then(() => app.listen(port, () => console.log(`Server running on port ${port}`)))
+  .then(() => {
+    const server = app.listen(port, () => console.log(`Server running on port ${port}`));
+    // Live updates share the API's port (and its HTTPS proxy), at /socket.io.
+    attachRealtime(server);
+  })
   .then(startSmsGatewayJobs)
   .catch((error) => {
     if (error.message?.startsWith('Insecure production configuration')) {

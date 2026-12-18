@@ -5,6 +5,12 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { readFileSync as readSource } from 'node:fs';
+
+// The admin panel and rider routes are defined once in src/routes/StaffRoutes.jsx and used by both the website
+// (App.jsx) and the staff app (app/StaffApp.jsx). Checks that a route was NOT added look at all three files.
+const staffRoutesSource = () => readSource(new URL('../src/routes/StaffRoutes.jsx', import.meta.url), 'utf8');
+const allRoutesSource = () => ['App.jsx', 'routes/StaffRoutes.jsx', 'app/StaffApp.jsx'].map((path) => readSource(new URL(`../src/${path}`, import.meta.url), 'utf8')).join('\n');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server;
@@ -561,7 +567,7 @@ describe('ConfirmDeliveredModal', () => {
 describe('Settings routing (App.jsx structural checks)', () => {
   it('admin/settings sits behind the owner-only RequirePermission block, next to admin/staff', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const source = staffRoutesSource();
     const ownerOnlyBlock = source.slice(source.indexOf('RequirePermission ownerOnly'), source.indexOf('admin/delivery"'));
     assert.match(ownerOnlyBlock, /admin\/staff/);
     assert.match(ownerOnlyBlock, /admin\/settings/);
@@ -569,7 +575,7 @@ describe('Settings routing (App.jsx structural checks)', () => {
 
   it('admin/account is not wrapped in any RequirePermission — any panel user reaches it, gated only by ProtectedRoute', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const source = staffRoutesSource();
     const line = source.split('\n').find((entry) => entry.includes('path="admin/account"'));
     assert.ok(line, 'admin/account route must exist');
     assert.ok(!line.includes('RequirePermission'));
@@ -577,8 +583,8 @@ describe('Settings routing (App.jsx structural checks)', () => {
 
   it('delivery/settings is nested inside the same DeliveryProtectedRoute + DeliveryLayout block as the dashboard', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-    const deliveryBlock = source.slice(source.indexOf('DeliveryProtectedRoute />'), source.indexOf('admin/login'));
+    const source = staffRoutesSource();
+    const deliveryBlock = source.slice(source.indexOf('DeliveryProtectedRoute />'), source.indexOf('export function adminRoutes'));
     assert.match(deliveryBlock, /path="delivery"/);
     assert.match(deliveryBlock, /path="delivery\/settings"/);
   });
@@ -612,7 +618,7 @@ describe('AdminSettingsPage (/admin/settings)', () => {
     const settingsSource = readFileSync(new URL('../src/pages/AdminSettingsPage.jsx', import.meta.url), 'utf8');
     assert.match(settingsSource, /key: 'pricing'.*hasForm: true/);
     assert.equal((settingsSource.match(/key: '[a-z-]+'/g) || []).length, 6, 'exactly six categories now exist');
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = allRoutesSource();
     assert.ok(!appSource.includes('UniversalPricingSettingsForm') && !appSource.includes('pricing-rules'), 'Pricing must not get its own route — only /admin/settings renders it');
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.ok(!/pricing/i.test(navSource), 'no new sidebar item was added for this');
@@ -991,7 +997,7 @@ describe('Change Password placement', () => {
     // lives inside Security & System. (The Pricing category added afterwards is unrelated to this and
     // is covered by its own tests; six is the current total.)
     assert.equal((source.match(/key: '/g) || []).length, 6);
-    const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const app = allRoutesSource();
     assert.ok(!app.includes('password') || !/path="admin\/.*password/.test(app), 'no new route was added for this');
     const nav = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.ok(!/password/i.test(nav), 'no new sidebar item was added');
@@ -2463,7 +2469,7 @@ describe('adminNavigation: Vendors added under BUSINESS (Vendor Management Stage
 describe('Vendors routing (App.jsx structural checks)', () => {
   it('admin/vendors sits behind its own RequirePermission any=[products:manage, inventory:update] block, not the owner-only one', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const source = staffRoutesSource();
     const line = source.split('\n').find((entry) => entry.includes('path="admin/vendors"'));
     assert.ok(line, 'admin/vendors route must exist');
 
@@ -2477,7 +2483,7 @@ describe('Vendors routing (App.jsx structural checks)', () => {
 
   it('AdminVendorsPage is imported exactly once and used on exactly one route', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const source = staffRoutesSource();
     // 3, not 2: the import line itself names "AdminVendorsPage" twice (the binding, and inside the
     // './pages/AdminVendorsPage' path string) — the one JSX usage on the route line is the 3rd.
     assert.equal((source.match(/AdminVendorsPage/g) || []).length, 3, 'one import line (binding + path) + one JSX usage');
@@ -2886,7 +2892,7 @@ describe('AdminVendorsPage: View Details navigates to the new detail route (Vend
 describe('Vendor detail routing (App.jsx structural checks, Vendor Management Stage 4)', () => {
   it('admin/vendors/:vendorId sits inside the exact same RequirePermission block as admin/vendors, not a new or owner-only one', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const source = staffRoutesSource();
     const start = source.indexOf("RequirePermission any={['products:manage', 'inventory:update']}");
     const block = source.slice(start, source.indexOf('</Route>', start));
     assert.match(block, /path="admin\/vendors"/);
@@ -2895,8 +2901,8 @@ describe('Vendor detail routing (App.jsx structural checks, Vendor Management St
 
   it('AdminVendorDetailPage is imported and used on exactly that one route', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-    assert.match(source, /import AdminVendorDetailPage from '\.\/pages\/AdminVendorDetailPage'/);
+    const source = staffRoutesSource();
+    assert.match(source, /import AdminVendorDetailPage from '\.\.\/pages\/AdminVendorDetailPage'/);
     assert.match(source, /<AdminVendorDetailPage \/>/);
   });
 });
@@ -3338,7 +3344,7 @@ describe('AdminVendorsPage: Analytics view toggle (Vendor Management Stage 8)', 
     assert.match(pageSource, /<VendorAnalytics vendors=\{vendors\} \/>/);
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.ok(!/analytics/i.test(navSource), 'no new sidebar item was added for this');
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = allRoutesSource();
     assert.ok(!/admin\/vendors\/analytics/i.test(appSource), 'no new route was added for this — it is a view toggle on the existing /admin/vendors route');
   });
 
@@ -3401,7 +3407,7 @@ describe('AdminInventoryPage (Inventory Dashboard, Phase 1)', () => {
     const { readFileSync } = await import('node:fs');
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.match(navSource, /label: 'Inventory', path: '\/admin\/inventory'/);
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = staffRoutesSource();
     assert.match(appSource, /<RequirePermission any=\{\['products:view', 'products:manage', 'inventory:update'\]\} \/>/);
     assert.match(appSource, /path="admin\/inventory" element=\{<AdminInventoryPage \/>\}/);
   });
@@ -3458,7 +3464,7 @@ describe('AdminStockPage (Stock Management, Phase 2)', () => {
     const { readFileSync } = await import('node:fs');
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.match(navSource, /label: 'Stock Management', path: '\/admin\/stock'/);
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = staffRoutesSource();
     assert.match(appSource, /path="admin\/stock" element=\{<AdminStockPage \/>\}/);
     // Same RequirePermission block as Inventory, not a new or broader gate — one route element wraps both.
     assert.match(appSource, /path="admin\/inventory" element=\{<AdminInventoryPage \/>\} \/>\s*<Route path="admin\/stock" element=\{<AdminStockPage \/>\} \/>/);
@@ -3571,7 +3577,7 @@ describe('AdminStockPage: Current Stock / Movement History view switching (Phase
     const { readFileSync } = await import('node:fs');
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.ok(!/movement.?history/i.test(navSource), 'no new sidebar item was added for this');
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = allRoutesSource();
     assert.ok(!/admin\/stock\/(movements|history)/i.test(appSource), 'no new route was added — it is a view toggle on the existing /admin/stock route');
   });
 
@@ -3883,7 +3889,7 @@ describe('AdminStockReportsPage (Phase 7.1)', () => {
 
   it('is registered as its own admin route, activating the pre-existing Reports nav entry, not a new navigation item', async () => {
     const { readFileSync } = await import('node:fs');
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = staffRoutesSource();
     assert.match(appSource, /<Route path="admin\/stock-reports" element=\{<AdminStockReportsPage \/>\} \/>/);
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     // Exactly one Reports entry — the pre-existing one — never duplicated.
@@ -3964,7 +3970,7 @@ describe('AdminStockReportsPage — Staff Adjustment Report (Phase 7.2)', () => 
     assert.match(source, /adm-report-unit-grid/);
     assert.match(source, /admin-table-wrap/);
     assert.ok(!/recharts|chart\.js|d3|victory|nivo/i.test(source), 'no charting library for this checkpoint');
-    const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+    const appSource = allRoutesSource();
     assert.equal((appSource.match(/<Route path="admin\/reports"/g) || []).length, 1, 'no second route added for the staff section');
     const navSource = readFileSync(new URL('../src/components/adminNavigation.js', import.meta.url), 'utf8');
     assert.equal((navSource.match(/label: 'Reports'/g) || []).length, 1, 'no new nav entry for the staff section');

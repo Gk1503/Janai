@@ -16,6 +16,8 @@ import { validateOrderQuantity } from '../utils/quantity.js';
 import { buildStatusEntry, statusUpdateWithAudit, withPresentedHistory, withoutStatusHistory } from '../utils/statusAudit.js';
 import { actorName, readStock } from './stockController.js';
 import { transactionHelper } from '../utils/withTransaction.js';
+import { publishLiveEvent } from '../realtime/publish.js';
+import { orderPlacedEvent, orderStatusEvent, preOrderCancelledByCustomerEvent } from '../realtime/events.js';
 
 const statuses = ['placed', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'];
 const timeSlots = ['8:00 AM - 10:00 AM', '10:00 AM - 12:00 PM', '12:00 PM - 2:00 PM', '2:00 PM - 4:00 PM', '4:00 PM - 6:00 PM', '6:00 PM - 8:00 PM'];
@@ -168,6 +170,7 @@ export function createOrder(orderType = 'normal') {
     // only after the transaction (if any) has committed — never from inside the callback above, which
     // the MongoDB driver can transparently re-run on a transient conflict.
     dispatchOrderNotification(order, 'orderPlaced');
+    publishLiveEvent(orderPlacedEvent(order));
     return res.status(201).json({ order, message: orderType === 'preorder' ? 'Pre-order scheduled.' : 'Order placed successfully.' });
   });
 }
@@ -219,6 +222,7 @@ export const cancelPreOrder = asyncHandler(async (req, res) => {
   // Past the conditional update, so exactly one concurrent request reaches here — a competing request
   // gets the 409 above and sends nothing.
   dispatchOrderNotification(cancelled, 'orderCancelled');
+  publishLiveEvent(preOrderCancelledByCustomerEvent(cancelled));
   res.json({ order: withoutStatusHistory(cancelled), message: 'Pre-order cancelled.' });
 });
 
@@ -373,6 +377,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   // request won it. `order` is the raw document, not the masked `presented` copy below, so the
   // recipient's real number is resolved server-side without changing what any viewer is allowed to see.
   dispatchStatusNotification(order);
+  publishLiveEvent(orderStatusEvent(order, req.user, current.orderStatus));
   const presented = withPresentedHistory(maskOrder(order, req.user), req.user, true);
   // Restoration applies to ANY order type, but only ever actually does something if stock was genuinely
   // deducted for this order (stockDeductedAt set — normal orders at placement, pre-orders at the

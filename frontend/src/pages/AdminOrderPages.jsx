@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { CalendarDays, Clock, CreditCard, Eye, IndianRupee, Mail, MapPin, Phone, ReceiptText, Search, ShoppingBag, StickyNote, Truck, User } from 'lucide-react'
 import api, { getApiError } from '../services/api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { useAuth, useToast } from '../context/AppContexts'
 import { DELIVERY_TRANSITIONS, orderActions } from '../utils/permissions'
 import { EmptyState, formatPrice, Loader, Modal, ProductImage } from '../components/UI'
@@ -330,19 +331,22 @@ function OrderListPage({ kind, view }) {
   const [selectedId, setSelectedId] = useState(null)
   const [busyId, setBusyId] = useState(null)
 
-  async function load() {
-    setLoading(true)
+  // quiet: a live refresh (another device changed something) keeps the list on screen, with no spinner
+  // and no error banner if it fails; the next change or a manual reload tries again.
+  async function load({ quiet = false } = {}) {
+    if (!quiet) setLoading(true)
     try {
       const { data } = kind === 'preorder' ? await api.get('/admin/preorders') : await api.get('/admin/orders', { params: { type: 'normal' } })
       setOrders(data.orders)
       setError('')
     } catch (requestError) {
-      setError(getApiError(requestError))
+      if (!quiet) setError(getApiError(requestError))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }
   useEffect(() => { load() }, [])
+  useLiveRefresh(['orders'], () => load({ quiet: true }))
   useEffect(() => { setPage(1) }, [search, status, dateFilter])
 
   async function updateStatus(order, orderStatus) {
@@ -510,19 +514,20 @@ export function AdminBulkOrdersPage({ view = 'all' }) {
   const [selectedId, setSelectedId] = useState(null)
   const [busyId, setBusyId] = useState(null)
 
-  async function load() {
-    setLoading(true)
+  async function load({ quiet = false } = {}) {
+    if (!quiet) setLoading(true)
     try {
       const { data } = await api.get('/admin/bulk-orders')
       setRequests(data.requests)
       setError('')
     } catch (requestError) {
-      setError(getApiError(requestError))
+      if (!quiet) setError(getApiError(requestError))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }
   useEffect(() => { load() }, [])
+  useLiveRefresh(['bulk'], () => load({ quiet: true }))
   useEffect(() => { setPage(1) }, [search, status])
 
   async function updateStatus(request, value, message = '') {

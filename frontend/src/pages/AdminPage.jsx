@@ -2,6 +2,7 @@ import { useDialog } from '../hooks/useDialog'
 import { useEffect, useState } from 'react'
 import { ArrowRight, CalendarDays, ClipboardList, Package, Plus, Save, ShoppingBag, Users, X } from 'lucide-react'
 import api, { getApiError } from '../services/api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { useToast } from '../context/AppContexts'
 import { EmptyState, Loader } from '../components/UI'
 
@@ -22,14 +23,16 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [product, setProduct] = useState(null)
   const [busy, setBusy] = useState(false)
-  async function load() {
-    setLoading(true)
+  // quiet: a live refresh keeps the dashboard on screen, with no spinner and no error banner if it fails.
+  async function load({ quiet = false } = {}) {
+    if (!quiet) setLoading(true)
     try {
       const [products, orders, preorders, bulk, users] = await Promise.all([api.get('/products', { params: { limit: 100 } }), api.get('/admin/orders'), api.get('/admin/preorders'), api.get('/admin/bulk-orders'), api.get('/admin/users')])
       setData({ products: products.data.products, orders: orders.data.orders, preorders: preorders.data.orders, bulk: bulk.data.requests, users: users.data.users }); setError('')
-    } catch (requestError) { setError(getApiError(requestError)) } finally { setLoading(false) }
+    } catch (requestError) { if (!quiet) setError(getApiError(requestError)) } finally { if (!quiet) setLoading(false) }
   }
   useEffect(() => { load() }, [])
+  useLiveRefresh(['orders', 'bulk', 'customers'], () => load({ quiet: true }))
   async function saveProduct(event) {
     event.preventDefault(); setBusy(true)
     const payload = { ...product, price: Number(product.price), stock: Number(product.stock), images: product.image ? [product.image] : [] }

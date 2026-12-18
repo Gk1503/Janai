@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { orderTypeCondition, viewableOrderTypes } from '../config/permissions.js';
 import { maskOrder, maskUser, shouldMaskContact } from '../utils/privacy.js';
+import { resyncUserSockets } from '../realtime/socketServer.js';
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -128,6 +129,7 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
 
   if (!orders && !bulkOrders) {
     await User.deleteOne({ _id: customer._id });
+    void resyncUserSockets(customer._id);
     return res.json({ message: 'Customer deleted.', anonymized: false });
   }
   await User.updateOne({ _id: customer._id }, {
@@ -137,5 +139,6 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
     },
     $unset: { email: '' },
   });
+  void resyncUserSockets(customer._id);
   return res.json({ message: 'Customer deleted. Their orders are kept without any personal details.', anonymized: true });
 });

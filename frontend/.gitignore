@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Staff app build output (npm run build:app)
+dist-app
+
+# Built APKs (npm run android:apk)
+release/

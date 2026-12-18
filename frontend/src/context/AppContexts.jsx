@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import api, { TOKEN_KEY } from '../services/api'
 import { createCan, hasPanelAccess, isOwnerAccount } from '../utils/permissions'
 import { classifyAuthError } from '../utils/sessionErrors'
+import { runBeforeSignOut } from '../services/session'
 
 const AuthContext = createContext(null)
 const CartContext = createContext(null)
@@ -89,6 +90,7 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    runBeforeSignOut(localStorage.getItem(TOKEN_KEY))
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem('janai_location') // the next person on this device must not inherit the map pin
     setUser(null)

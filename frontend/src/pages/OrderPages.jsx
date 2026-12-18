@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, CreditCard, MapPin, MessageSquareText, Package, Phone, Plus, ShoppingBag, Trash2, Truck } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import api, { getApiError } from '../services/api'
+import { useLiveRefresh } from '../hooks/useLiveRefresh'
 import { useAuth, useCart, useToast } from '../context/AppContexts'
 import { AddressFields, AddressPicker, Field, TimeSlotField, useDeliveryAddress } from '../components/Forms'
 import { deliveryFeeFor, EmptyState, formatPrice, Loader, OrderCard, PriceTag, ProductImage, QuantitySelector, unitPriceOf } from '../components/UI'
@@ -209,7 +210,10 @@ export function OrdersPage() {
   const [filter, setFilter] = useState('All')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  useEffect(() => { Promise.all([api.get('/orders'), api.get('/bulk-orders')]).then(([a,b]) => { setOrders(a.data.orders); setRequests(b.data.requests) }).catch((e) => setError(getApiError(e))).finally(() => setLoading(false)) }, [])
+  // quiet: a live refresh (the shop updated an order) keeps the list on screen and never shows an error.
+  const load = (quiet = false) => Promise.all([api.get('/orders'), api.get('/bulk-orders')]).then(([a,b]) => { setOrders(a.data.orders); setRequests(b.data.requests); setError('') }).catch((e) => { if (!quiet) setError(getApiError(e)) }).finally(() => setLoading(false))
+  useEffect(() => { load() }, [])
+  useLiveRefresh(['orders', 'bulk'], () => load(true))
   const records = [...orders.filter((order) => filter === 'All' || (filter === 'Pre Orders' && order.orderType === 'preorder')).map((order) => ({ ...order, kind: 'order' })), ...(filter === 'All' || filter === 'Bulk Orders' ? requests.map((request) => ({ ...request, kind: 'bulk' })) : [])].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt))
   return <section className="page-container content-page"><div className="page-title-row"><div><span className="eyebrow">YOUR JANAI HISTORY</span><h1>My Orders</h1></div></div><div className="segmented-control">{['All','Pre Orders','Bulk Orders'].map((item) => <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>{item}</button>)}</div>{loading ? <Loader /> : error ? <div className="inline-error">{error}</div> : records.length ? <div className="orders-grid">{records.map((record) => record.kind === 'order' ? <OrderCard key={record._id} order={record} /> : <Link className="order-card" key={record._id} to={`/bulk-orders/${record._id}`}><div className="order-card-head"><span>Bulk request #{String(record._id).slice(-8).toUpperCase()}</span><span className={`status-pill status-${record.status.toLowerCase()}`}>{record.status}</span></div><p className="order-card-text">{record.products.map((item) => `${item.quantity} ${item.unit} ${item.name}`).join(', ')}</p><div className="order-card-foot"><span>Needed {new Date(record.requiredDate).toLocaleDateString('en-IN')}</span><strong>{record.orderType}</strong></div></Link>)}</div> : <EmptyState icon={Package} title="Your next order starts here" message="Orders and bulk requests will appear here." action="Browse shop" />}</section>
 }
@@ -219,6 +223,8 @@ export function OrderDetailPage() {
   const [order, setOrder] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => { api.get(`/orders/${id}`).then(({ data }) => setOrder(data.order)).catch((e) => setError(getApiError(e))) }, [id])
+  // Status changes made by the shop or the rider show up without reloading the page.
+  useLiveRefresh(['orders'], () => api.get(`/orders/${id}`).then(({ data }) => setOrder(data.order)).catch(() => {}))
   if (error) return <div className="page-container"><EmptyState title="Order not found" message={error} action="My orders" to="/orders" /></div>
   if (!order) return <Loader />
   const itemsTotal = order.items.reduce((sum, item) => sum + item.quantity * item.price, 0)
