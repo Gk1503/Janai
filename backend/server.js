@@ -2,6 +2,7 @@ import './config/dns.js';
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import { connectDB } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import productRoutes from './routes/productRoutes.js';
@@ -37,6 +38,8 @@ const app = express();
 if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
 mountSmsGateway(app);
 app.use(cors());
+// Compresses replies: order and report lists shrink to a small fraction on mobile data.
+app.use(compression());
 // Default body limit (100kb) is too small for products with several base64-encoded
 // images; 15mb comfortably covers up to 8 compressed images.
 app.use(express.json({ limit: '15mb' }));

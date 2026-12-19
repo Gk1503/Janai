@@ -3,6 +3,7 @@ import { Check, ArrowRight, Heart, Minus, PackageCheck, Plus, Star, X } from 'lu
 import { Link } from 'react-router-dom'
 import { useAuth, useCart, useToast } from '../context/AppContexts'
 import { useDelivery } from '../hooks/useDelivery'
+import { apiBaseUrl } from '../services/server'
 
 export const categoryImages = { Fruits: '/fruit.jpg', Vegetables: '/Vegatables.png', Groceries: '/grocery.jpg', 'Combo Packs': '/grocery.jpg', 'Seasonal Specials': '/fruit.jpg' }
 
@@ -12,13 +13,16 @@ function isUsableImage(value) {
 
 export function productImage(product) {
   const image = product.images?.[0] || product.image
-  return isUsableImage(image) ? image : categoryImages[product.category] || '/fruit.jpg'
+  return isUsableImage(image) ? fromServer(image) : categoryImages[product.category] || '/fruit.jpg'
 }
+
+// Product lists link to photos on the API server, which is not always the page's own address.
+const fromServer = (src) => (src.startsWith('/api/') ? `${apiBaseUrl().replace(/\/api$/, '')}${src}` : src)
 
 // Full, ordered gallery for a product — always returns at least one usable src
 // (falling back to the category image) so callers never need their own fallback.
 export function productImages(product) {
-  const usable = (product.images || []).filter(isUsableImage)
+  const usable = (product.images || []).filter(isUsableImage).map(fromServer)
   return usable.length ? usable : [productImage(product)]
 }
 

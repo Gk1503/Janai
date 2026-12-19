@@ -476,3 +476,44 @@ describe('vendorBackfill.js CLI: dry-run makes no writes (structural)', () => {
     assert.match(source, /applyApprovedMappings\(mappings, \{ Vendor, Product \}\)/);
   });
 });
+
+describe('adminVendorController: visiting card photo', () => {
+  const card = 'data:image/jpeg;base64,AAAA';
+
+  it('saves a card photo on create and returns it', async () => {
+    const originalCreate = Vendor.create;
+    const originalFind = Vendor.find;
+    Vendor.create = async (payload) => ({ _id: 'new1', ...payload });
+    Vendor.find = () => ({ sort: () => Promise.resolve([]) });
+    try {
+      const result = await run(createVendor, { body: { name: 'X', visitingCard: card }, user: owner });
+      assert.equal(result.status, 201);
+      assert.equal(result.body.vendor.visitingCard, card);
+    } finally { Vendor.create = originalCreate; Vendor.find = originalFind; }
+  });
+
+  it('rejects anything that is not a reasonably sized photo, without writing', async () => {
+    const original = Vendor.findByIdAndUpdate;
+    let written = false;
+    Vendor.findByIdAndUpdate = async () => { written = true; return null; };
+    try {
+      for (const visitingCard of ['https://example.com/a.jpg', 'data:text/html;base64,AAAA', 5, card + 'A'.repeat(3_000_000)]) {
+        const result = await run(updateVendor, { params: { id: 'x' }, body: { visitingCard } });
+        assert.equal(result.status, 400);
+      }
+      assert.equal(written, false);
+    } finally { Vendor.findByIdAndUpdate = original; }
+  });
+
+  it('keeps the photo out of the list, which only says that there is one', async () => {
+    const originalFind = Vendor.find;
+    const originalAggregate = Product.aggregate;
+    Vendor.find = () => ({ sort: () => Promise.resolve([{ _id: '1', name: 'A', status: 'Active', visitingCard: card }]) });
+    Product.aggregate = async () => [];
+    try {
+      const result = await run(listVendors, { query: {} });
+      assert.equal(result.body.vendors[0].hasVisitingCard, true);
+      assert.equal('visitingCard' in result.body.vendors[0], false);
+    } finally { Vendor.find = originalFind; Product.aggregate = originalAggregate; }
+  });
+});

@@ -5,14 +5,19 @@ import VendorPurchase from '../models/VendorPurchase.js';
 import asyncHandler from '../utils/asyncHandler.js';
 
 const STATUSES = ['Active', 'Inactive'];
+const MAX_CARD_CHARS = 3_000_000;
+const isValidCard = (value) => typeof value === 'string' && value.length <= MAX_CARD_CHARS && (value === '' || /^data:image\/(jpeg|png|webp);base64,/.test(value));
+const CARD_MESSAGE = 'The visiting card must be a JPG, PNG or WEBP photo of about 2 MB or less.';
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Vendor records themselves carry no purchase-cost data (that lives on Product.vendors and
 // VendorPurchase) — route-level permission checks are enough here. A later stage that aggregates a
 // vendor's purchase/price history onto this controller must apply the same canViewSupplierCosts gate
 // that productController.js already uses for embedded vendor data.
-function presentVendor(vendor) {
+// The card photo is large, so lists only say that there is one.
+function presentVendor(vendor, { withCard = false } = {}) {
   return {
+    ...(vendor.visitingCard ? { hasVisitingCard: true, ...(withCard ? { visitingCard: vendor.visitingCard } : {}) } : {}),
     _id: vendor._id,
     name: vendor.name,
     contactPerson: vendor.contactPerson,
@@ -71,7 +76,7 @@ export const listVendors = asyncHandler(async (req, res) => {
 export const getVendor = asyncHandler(async (req, res) => {
   const vendor = await Vendor.findById(req.params.id);
   if (!vendor) return res.status(404).json({ message: 'Vendor not found.' });
-  res.json({ vendor: presentVendor(vendor) });
+  res.json({ vendor: presentVendor(vendor, { withCard: true }) });
 });
 
 // Resolves every embedded Product.vendors row that links to this central vendor via vendorRef — the
@@ -226,7 +231,8 @@ export const getVendorPriceHistory = asyncHandler(async (req, res) => {
 });
 
 export const createVendor = asyncHandler(async (req, res) => {
-  const { name, contactPerson = '', phone = '', email = '', address = '', notes = '', status = 'Active' } = req.body;
+  const { name, contactPerson = '', phone = '', email = '', address = '', notes = '', status = 'Active', visitingCard = '' } = req.body;
+  if (!isValidCard(visitingCard)) return res.status(400).json({ message: CARD_MESSAGE });
   if (!String(name || '').trim()) return res.status(400).json({ message: 'Vendor name is required.' });
   if (!STATUSES.includes(status)) return res.status(400).json({ message: 'Choose a valid vendor status.' });
 
@@ -242,15 +248,17 @@ export const createVendor = asyncHandler(async (req, res) => {
     email: String(email).trim(),
     address: String(address).trim(),
     notes: String(notes).trim(),
+    visitingCard,
     status,
     createdBy: req.user?._id,
   });
 
-  res.status(201).json({ vendor: presentVendor(vendor), possibleDuplicates: possibleDuplicates.map(presentVendor) });
+  res.status(201).json({ vendor: presentVendor(vendor, { withCard: true }), possibleDuplicates: possibleDuplicates.map((match) => presentVendor(match)) });
 });
 
 export const updateVendor = asyncHandler(async (req, res) => {
-  const { name, contactPerson, phone, email, address, notes, status } = req.body;
+  const { name, contactPerson, phone, email, address, notes, status, visitingCard } = req.body;
+  if (visitingCard !== undefined && !isValidCard(visitingCard)) return res.status(400).json({ message: CARD_MESSAGE });
   if (name !== undefined && !String(name).trim()) return res.status(400).json({ message: 'Vendor name is required.' });
   if (status !== undefined && !STATUSES.includes(status)) return res.status(400).json({ message: 'Choose a valid vendor status.' });
 
@@ -265,10 +273,11 @@ export const updateVendor = asyncHandler(async (req, res) => {
   if (address !== undefined) update.address = String(address).trim();
   if (notes !== undefined) update.notes = String(notes).trim();
   if (status !== undefined) update.status = status;
+  if (visitingCard !== undefined) update.visitingCard = visitingCard;
 
   const vendor = await Vendor.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
   if (!vendor) return res.status(404).json({ message: 'Vendor not found.' });
-  res.json({ vendor: presentVendor(vendor) });
+  res.json({ vendor: presentVendor(vendor, { withCard: true }) });
 });
 
 // Soft-deactivate only — a vendor can be linked from embedded Product.vendors rows, VendorPurchase and
@@ -276,5 +285,5 @@ export const updateVendor = asyncHandler(async (req, res) => {
 export const deactivateVendor = asyncHandler(async (req, res) => {
   const vendor = await Vendor.findByIdAndUpdate(req.params.id, { status: 'Inactive' }, { new: true });
   if (!vendor) return res.status(404).json({ message: 'Vendor not found.' });
-  res.json({ vendor: presentVendor(vendor) });
+  res.json({ vendor: presentVendor(vendor, { withCard: true }) });
 });

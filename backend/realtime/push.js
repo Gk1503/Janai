@@ -10,7 +10,7 @@ import { hasPermission } from '../config/permissions.js';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 // The Android notification channel the app creates at start-up (high importance, with sound).
-export const ALERT_CHANNEL_ID = 'janai_alerts';
+export const ALERT_CHANNEL_ID = 'janai_orders';
 const CONCURRENCY = 5;
 
 let credentials; // undefined: not read yet; null: push is off

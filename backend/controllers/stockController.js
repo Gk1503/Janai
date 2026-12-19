@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import StockMovement from '../models/StockMovement.js';
+import { linkImage } from '../utils/productImages.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import {
   addVariationStock, classifyVariationStock, deductVariationStock, getEffectiveVariations,
@@ -46,7 +47,7 @@ export const listStockRows = asyncHandler(async (req, res) => {
       rows.push({
         productId: product._id,
         productName: product.name,
-        productImage: product.images?.[0] || '',
+        productImage: linkImage(product._id, product.images?.[0] || '', 0),
         category: product.category,
         variationId: variation.isLegacy ? LEGACY_VARIATION_ID : String(variation._id),
         variationLabel: variation.isLegacy ? 'Default' : variation.label,

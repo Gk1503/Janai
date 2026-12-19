@@ -5,6 +5,7 @@ import GeneralSettingsForm from '../components/GeneralSettingsForm'
 import OrderDeliverySettingsForm from '../components/OrderDeliverySettingsForm'
 import DeliveryAreaForm from '../components/DeliveryAreaForm'
 import NotificationSettingsForm from '../components/NotificationSettingsForm'
+import AlertSoundSettings from '../components/AlertSoundSettings'
 import ChangePasswordForm from '../components/ChangePasswordForm'
 import UniversalPricingSettingsForm from '../components/UniversalPricingSettingsForm'
 import SettingsNavGuardDialog from '../components/SettingsNavGuardDialog'
@@ -112,6 +113,7 @@ export default function AdminSettingsPage() {
       <section className="adm-panel adm-settings-content">
         <h2 className="adm-modal-section-title">{active.label}</h2>
         <p className="adm-muted">{active.description}</p>
+        {active.key === 'notifications' && <AlertSoundSettings />}
         {content}
         {active.key === 'orders-delivery' && <DeliveryAreaForm />}
       </section>

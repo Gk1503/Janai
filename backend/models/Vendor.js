@@ -19,6 +19,8 @@ const vendorSchema = new mongoose.Schema({
   email: { type: String, trim: true, default: '' },
   address: { type: String, trim: true, default: '' },
   notes: { type: String, trim: true, default: '' },
+  // Photo of the vendor's visiting card as a data URL (the staff app compresses it before upload).
+  visitingCard: { type: String, default: '' },
   status: { type: String, enum: ['Active', 'Inactive'], default: 'Active' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });

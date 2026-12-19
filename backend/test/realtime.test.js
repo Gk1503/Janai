@@ -193,7 +193,7 @@ describe('push sending (Firebase Cloud Messaging)', () => {
     const message = buildFcmMessage('tok', { title: 'New order', body: '#1 · ₹5', data: { path: '/admin/orders', count: 3, missing: null } });
     assert.equal(message.message.token, 'tok');
     assert.equal(message.message.android.priority, 'HIGH');
-    assert.equal(message.message.android.notification.channel_id, 'janai_alerts');
+    assert.equal(message.message.android.notification.channel_id, 'janai_orders');
     assert.deepEqual(message.message.data, { path: '/admin/orders', count: '3' });
   });
 

@@ -8,6 +8,7 @@ import { MIN_SEASONAL_PRODUCTS } from '../utils/promotionValidation.js';
 import { SECTION_LABELS, parsePlacements, promotionsUsing, pullFromAllPromotions, pullFromPromotions } from '../utils/dealPlacements.js';
 import { validateOrderQuantity } from '../utils/quantity.js';
 import { productSearchFilter } from '../utils/productSearch.js';
+import { decodeImage, restoreImages, withImageLinks } from '../utils/productImages.js';
 
 // Whitelists and casts incoming vendor rows. A client-sent `_id` is kept only when it's
 // a real ObjectId (i.e. an already-persisted vendor) so Mongoose preserves that vendor's
@@ -96,7 +97,7 @@ export const listProducts = asyncHandler(async (req, res) => {
     } else {
       products = await withSupplierVisibility(Product.find({ ...rest, _id: { $in: priced.map((row) => row.id) } }), req.user).sort(sorts[sort] || sorts.featured).skip((page - 1) * limit).limit(limit);
     }
-    return res.json({ products: products.map((product) => withOffer(product, pricing)), total, page, pages: Math.ceil(total / limit) });
+    return res.json({ products: products.map((product) => withImageLinks(withOffer(product, pricing))), total, page, pages: Math.ceil(total / limit) });
   }
 
   const [products, total] = await Promise.all([
@@ -104,13 +105,22 @@ export const listProducts = asyncHandler(async (req, res) => {
     withSupplierVisibility(Product.find(filter), req.user).sort(sorts[sort] || sorts.featured).skip((page - 1) * limit).limit(limit),
     Product.countDocuments(filter),
   ]);
-  res.json({ products: products.map((product) => withOffer(product, pricing)), total, page, pages: Math.ceil(total / limit) });
+  res.json({ products: products.map((product) => withImageLinks(withOffer(product, pricing))), total, page, pages: Math.ceil(total / limit) });
 });
 
 export const getProduct = asyncHandler(async (req, res) => {
   const product = await withSupplierVisibility(Product.findById(req.params.id), req.user);
   if (!product) return res.status(404).json({ message: 'Product not found.' });
   res.json({ product: withOffer(product, await loadPricingContext()) });
+});
+
+// One product photo as a file. Public, like the product itself; the link carries a version.
+export const getProductImage = asyncHandler(async (req, res) => {
+  const product = mongoose.isValidObjectId(req.params.id) ? await Product.findById(req.params.id).select('images') : null;
+  const image = decodeImage(product?.images?.[Number(req.params.index)]);
+  if (!image) return res.status(404).json({ message: 'Image not found.' });
+  res.set({ 'Content-Type': image.type, 'Cache-Control': 'public, max-age=31536000, immutable', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+  res.send(image.body);
 });
 
 // Promotional placement is a Deals Management matter, so only the owner may set it.
@@ -173,6 +183,7 @@ export const updateProduct = asyncHandler(async (req, res) => {
   // Stripped unconditionally, even for products:manage: ProductFormModal's own Stock field still sends
   // a value as part of a full product edit, but it must never silently change stock outside the ledger.
   delete update.stock;
+  if (Array.isArray(update.images)) update.images = restoreImages(update.images, existing.images);
   const moqError = normalizeMoqFields(update);
   if (moqError) return res.status(400).json({ message: moqError });
   const loggingVendors = update.vendors !== undefined;

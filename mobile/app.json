@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Janai Staff",
+    "slug": "janai-staff",
+    "version": "1.5.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "package": "com.janai.staff.nativeapp",
+      "versionCode": 6
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/order_alert.wav"
+          ],
+          "defaultChannel": "janai_orders",
+          "icon": "./assets/notification-icon.png",
+          "color": "#176B3A"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "bbc3d5cf-f3c8-4e09-9943-5a84182a1ba2"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/bbc3d5cf-f3c8-4e09-9943-5a84182a1ba2"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "platforms": [
+      "android"
+    ]
+  }
+}
