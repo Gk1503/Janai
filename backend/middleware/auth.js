@@ -24,6 +24,8 @@ function authenticate({ allowPasswordChange = false } = {}) {
   });
 }
 
+
+
 export const requireAuth = authenticate();
 export const requireAuthAllowingPasswordChange = authenticate({ allowPasswordChange: true });
 
