@@ -40,14 +40,18 @@ dashboard.post('/auth/login', rateLimit({ perMinute: 20 }), (req, res) => {
 dashboard.use(requireUser);
 
 dashboard.get('/me', (req, res) => {
-  const u = db.prepare('SELECT email, webhook_url, webhook_secret FROM users WHERE id = ?').get(req.userId);
+  const u = db.prepare('SELECT webhook_url FROM users WHERE id = ?').get(req.userId);
   res.json(u);
 });
 
 dashboard.put('/webhook', (req, res) => {
+  const secret = req.body?.secret;
+  if (secret !== undefined && (typeof secret !== 'string' || !/^[a-f0-9]{64}$/i.test(secret))) {
+    throw new ApiError(400, 'Use a 64-character hexadecimal signing secret.');
+  }
   const url = req.body?.url ? String(req.body.url).trim() : null;
   if (url && !/^https?:\/\//i.test(url)) throw new ApiError(400, 'webhook url must start with http:// or https://');
-  db.prepare('UPDATE users SET webhook_url = ? WHERE id = ?').run(url, req.userId);
+  db.prepare('UPDATE users SET webhook_url = ?, webhook_secret = COALESCE(?, webhook_secret) WHERE id = ?').run(url, secret ?? null, req.userId);
   res.json({ ok: true });
 });
 
@@ -120,9 +124,13 @@ publicApi.post('/otp/send', (req, res) => {
   const recent = db.prepare('SELECT created_at FROM otps WHERE user_id = ? AND phone = ? ORDER BY created_at DESC LIMIT 1').get(req.userId, phone);
   if (recent && Date.now() - recent.created_at < 30_000) throw new ApiError(429, 'wait 30 seconds before requesting another code');
 
-  const length = Math.min(8, Math.max(4, Number(req.body?.length) || 6));
+  const length = Number(req.body?.length ?? 6);
+  if (!Number.isInteger(length) || length < 4 || length > 8) {
+    throw new ApiError(400, 'OTP length must be an integer from 4 to 8');
+  }
   const code = String(crypto.randomInt(0, 10 ** length)).padStart(length, '0');
   const template = String(req.body?.message || 'Your verification code is {code}. It expires in 5 minutes.');
+  if (!template.includes('{code}')) throw new ApiError(400, 'message must contain {code}');
   const id = crypto.randomUUID();
   const msg = queueSms(req.userId, { to: phone, body: template.replace('{code}', code), deviceId: req.body?.device_id });
   db.prepare('INSERT INTO otps (id, user_id, phone, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')

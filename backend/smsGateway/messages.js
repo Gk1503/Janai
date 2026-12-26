@@ -48,9 +48,16 @@ export async function queueSms(userId, { to, body, deviceId }) {
 
 const publicFields = 'device_id direction address body status error created_at updated_at';
 
+// Only device polling needs outbound content, which may contain a login code.
+function publicMessage(row) {
+  const message = withId(row);
+  if (message.direction === 'out') message.body = '[hidden]';
+  return message;
+}
+
 export async function getMessage(userId, id) {
   const row = await Message.findOne({ _id: String(id), user_id: userId }).select(publicFields).lean();
-  return row ? withId(row) : undefined;
+  return row ? publicMessage(row) : undefined;
 }
 
 export async function listMessages(userId, { direction, status, limit = 50, offset = 0 } = {}) {
@@ -63,7 +70,7 @@ export async function listMessages(userId, { direction, status, limit = 50, offs
     .skip(Math.max(Number(offset) || 0, 0))
     .limit(Math.min(Math.abs(Number(limit)) || 50, 200))
     .lean();
-  return rows.map(withId);
+  return rows.map(publicMessage);
 }
 
 /** Atomically claims up to `max` pending messages for a device. */

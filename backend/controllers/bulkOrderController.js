@@ -220,7 +220,7 @@ async function changeRequestStatus(req, res, { includeHistory }) {
     try {
       request = await approveBulkOrderTransactionally(current, req.user);
     } catch (error) {
-      if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+      if (error.statusCode === 409) return res.status(409).json({ message: error.message });
       throw error;
     }
     if (!request) return res.status(409).json({ message: 'This request was just updated by someone else. Refresh and try again.' });

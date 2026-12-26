@@ -36,6 +36,11 @@ const app = express();
 // make the per-IP login throttling (utils/loginRateLimit.js) lock out everyone at once. TRUST_PROXY tells
 // Express which proxy to believe for the real client address, e.g. TRUST_PROXY=loopback.
 if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 mountSmsGateway(app);
 app.use(cors());
 // Compresses replies: order and report lists shrink to a small fraction on mobile data.

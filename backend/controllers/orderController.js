@@ -362,7 +362,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     try {
       order = await confirmPreOrderTransactionally(current, req.user);
     } catch (error) {
-      if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+      if (error.statusCode === 409) return res.status(409).json({ message: error.message });
       throw error;
     }
     if (!order) return res.status(409).json({ message: 'This order was just updated by someone else. Refresh and try again.' });

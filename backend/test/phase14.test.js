@@ -114,7 +114,7 @@ beforeEach(() => {
   };
   Product.findByIdAndUpdate = (id, update) => chain(() => {
     const doc = products.find((p) => p._id === String(id)); if (!doc) return null;
-    for (const [path, value] of Object.entries(update)) { const [group, key] = path.split('.'); if (key) doc[group] = { ...(doc[group] || {}), [key]: value }; else doc[path] = value; }
+    for (const [path, value] of Object.entries(update)) { const [group, key] = path.split('.'); if (key) doc[group] = { ...doc[group], [key]: value }; else doc[path] = value; }
     return doc;
   });
   Product.findByIdAndDelete = async (id) => { const index = products.findIndex((p) => p._id === String(id)); return index < 0 ? null : products.splice(index, 1)[0]; };
@@ -125,7 +125,7 @@ beforeEach(() => {
   Product.updateOne = async () => ({ matchedCount: 1 });
   Category.find = () => chain(() => [{ name: 'Fruits' }, { name: 'Vegetables' }, { name: 'Groceries' }]);
   Settings.findOne = () => chain(() => settingsDoc);
-  Settings.findOneAndUpdate = async (filter, update) => { for (const [path, value] of Object.entries(update.$set)) { const [group, key] = path.split('.'); if (key) { settingsDoc[group] = { ...(settingsDoc[group] || {}), [key]: value }; } else settingsDoc[group] = value; } return settingsDoc; };
+  Settings.findOneAndUpdate = async (filter, update) => { for (const [path, value] of Object.entries(update.$set)) { const [group, key] = path.split('.'); if (key) { settingsDoc[group] = { ...settingsDoc[group], [key]: value }; } else settingsDoc[group] = value; } return settingsDoc; };
   Cart.findOne = () => chain(() => null);
   // Checkout now deducts stock inside one transaction (orderController, Phase 5) and creates the order as
   // `create([fields], { session })`; the transaction and ledger writes are stand-ins here.

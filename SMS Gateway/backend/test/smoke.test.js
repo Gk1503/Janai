@@ -37,6 +37,8 @@ assert.equal((await call('POST', '/api/auth/login', { body: { email: 'a@b.co', p
 
 r = await call('POST', '/api/keys', { token: session, body: { name: 'test' } });
 const key = r.json.key;
+assert.equal((await call('PUT', '/api/webhook', { token: session, body: { secret: 'a'.repeat(64) } })).status, 200);
+assert.deepEqual(Object.keys((await call('GET', '/api/me', { token: session })).json), ['webhook_url']);
 assert.match(key, /^sg_/);
 
 // no device yet
@@ -79,6 +81,8 @@ r = await call('POST', '/v1/otp/send', { key, body: { to: '+919876543210' } });
 assert.equal(r.status, 202);
 const otpId = r.json.otp_id;
 const otpSms = (await call('GET', '/device/poll', { token: dev })).json.messages.find((m) => /verification code/.test(m.body));
+const history = await call('GET', '/api/messages', { token: session });
+assert.equal(history.json.find((message) => message.id === otpSms.id).body, '[hidden]');
 const code = otpSms.body.match(/\d{6}/)[0];
 assert.equal((await call('POST', '/v1/otp/verify', { key, body: { otp_id: otpId, code: '000000' === code ? '111111' : '000000' } })).status, 400);
 assert.equal((await call('POST', '/v1/otp/verify', { key, body: { otp_id: otpId, code } })).json.valid, true);

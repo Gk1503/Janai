@@ -66,7 +66,7 @@
       <h2>Webhook (incoming SMS &amp; delivery status)</h2>
       <input id="hookUrl" placeholder="https://your-app.com/sms-webhook">
       <button id="saveHook">Save</button>
-      <p class="muted">Signing secret: <code id="hookSecret"></code> &mdash; each POST has an <code>X-SMSGateway-Signature: sha256=…</code> HMAC of the body.</p>
+      <p class="muted">Signing secret: <input type="password" id="hookSecret" autocomplete="new-password" placeholder="64 hex characters, blank to keep existing"> &mdash; each POST has an <code>X-SMSGateway-Signature: sha256=…</code> HMAC of the body.</p>
     </div>
 
     <div class="card">
@@ -89,11 +89,14 @@ POST /v1/otp/verify  {"otp_id":"...","code":"123456"} -> {"valid": true}</pre>
 
 <script>
 const $ = (id) => document.getElementById(id);
-let token = localStorage.getItem('token');
+const sessionKey = 'token';
+let token = localStorage.getItem(sessionKey);
 
 async function api(method, url, body) {
+  const session = token;
   const res = await fetch(url, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }) }, body: body && JSON.stringify(body) });
   const json = await res.json().catch(() => ({}));
+  if (session !== token) throw new Error('Session changed.');
   if (res.status === 401 && token && url.startsWith('/api/') && !url.startsWith('/api/auth')) { logout(); }
   if (!res.ok) throw new Error(json.error || res.statusText);
   return json;
@@ -105,10 +108,20 @@ async function auth(kind) {
   $('authErr').textContent = '';
   try {
     const r = await api('POST', '/api/auth/' + kind, { email: $('email').value, password: $('password').value });
-    token = r.token; localStorage.setItem('token', token); show();
+    $('password').value = '';
+    token = r.token;
+    localStorage.setItem(sessionKey, token);
+    show();
   } catch (e) { $('authErr').textContent = e.message; }
 }
-function logout() { token = null; localStorage.removeItem('token'); show(); }
+function logout() {
+  token = null;
+  localStorage.removeItem(sessionKey);
+  $('newKeyBox').hidden = true;
+  for (const id of ['newKeyBox', 'devices', 'keys', 'messages', 'sendErr']) $(id).textContent = '';
+  for (const id of ['email', 'password', 'hookSecret', 'hookUrl', 'keyName', 'to', 'body']) $(id).value = '';
+  show();
+}
 
 async function refresh() {
   const [devices, keys, msgs, me] = await Promise.all([api('GET','/api/devices'), api('GET','/api/keys'), api('GET','/api/messages?limit=30'), api('GET','/api/me')]);
@@ -116,7 +129,6 @@ async function refresh() {
   $('keys').innerHTML = keys.map(k => `<tr><td>${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td>${ago(k.last_used_at)}</td><td><button class="danger" data-key="${k.id}">revoke</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No keys yet</td></tr>';
   $('messages').innerHTML = msgs.map(m => `<tr><td>${new Date(m.created_at).toLocaleString()}</td><td>${m.direction==='in'?'⬇ in':'⬆ out'}</td><td class="mono">${esc(m.address)}</td><td>${esc(m.body)}</td><td><span class="pill ${m.status}">${m.status}</span>${m.error?' <span class="muted">'+esc(m.error)+'</span>':''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No messages yet</td></tr>';
   if (document.activeElement !== $('hookUrl')) $('hookUrl').value = me.webhook_url || '';
-  $('hookSecret').textContent = me.webhook_secret;
 }
 
 async function show() {
@@ -141,7 +153,15 @@ $('send').onclick = async () => {
   try { await api('POST', '/api/messages', { to: $('to').value, body: $('body').value }); $('body').value = ''; refresh(); }
   catch (e) { $('sendErr').textContent = e.message; }
 };
-$('saveHook').onclick = async () => { await api('PUT', '/api/webhook', { url: $('hookUrl').value }); refresh(); };
+$('saveHook').onclick = async () => {
+  try {
+    await api('PUT', '/api/webhook', { url: $('hookUrl').value, secret: $('hookSecret').value || undefined });
+    $('hookSecret').value = '';
+    refresh();
+  } catch (error) {
+    alert(error.message);
+  }
+};
 document.addEventListener('click', async (e) => {
   const { key, dev } = e.target.dataset;
   if (key && confirm('Revoke this key? Apps using it will stop working.')) { await api('DELETE', '/api/keys/' + key); refresh(); }

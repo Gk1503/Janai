@@ -2542,7 +2542,7 @@ describe('AdminVendorsPage (Vendor Management Stage 2)', () => {
     assert.match(html, /Search by name, contact person or phone/);
   });
 
-  it('fetches from the existing GET \/vendors endpoint — no new endpoint invented', async () => {
+  it('fetches from the existing GET /vendors endpoint — no new endpoint invented', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(new URL('../src/pages/AdminVendorsPage.jsx', import.meta.url), 'utf8');
     assert.match(source, /api\.get\('\/vendors'\)/);
@@ -2757,7 +2757,7 @@ describe('ProductFormModal: central Vendor selection (Vendor Management Stage 3)
     assert.match(source, /mode !== 'legacy' && selectorAvailable \? \(/);
   });
 
-  it('a legacy row (persisted, no vendorRef) renders the original plain-text "Vendor \/ supplier name" field, completely unchanged', () => {
+  it('a legacy row (persisted, no vendorRef) renders the original plain-text "Vendor / supplier name" field, completely unchanged', () => {
     const html = render(h(mods.ProductFormModal, {
       product: { _id: 'p1', name: 'Potato', category: 'Vegetables', description: 'x', price: 10, unit: 'kg', vendors: [{ _id: 'embedded1', name: 'Old Vendor Co', purchasePrice: 5 }] },
       onClose() {}, onSaved() {},
