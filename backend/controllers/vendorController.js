@@ -131,7 +131,7 @@ export const createPurchase = asyncHandler(async (req, res) => {
       return created;
     });
   } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (error.statusCode === 409) return res.status(409).json({ message: error.message });
     throw error;
   }
 
@@ -193,7 +193,7 @@ export const receivePurchase = asyncHandler(async (req, res) => {
       return { conflict: false, purchaseId: before._id };
     });
   } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (error.statusCode === 409) return res.status(409).json({ message: error.message });
     throw error;
   }
 

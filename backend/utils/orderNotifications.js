@@ -156,7 +156,7 @@ export function pendingNotificationCount() {
 }
 
 export function __flushOrderNotificationsForTests() {
-  return Promise.allSettled([...inFlight]);
+  return Promise.allSettled(inFlight);
 }
 
 /**

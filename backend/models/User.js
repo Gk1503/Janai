@@ -63,9 +63,13 @@ userSchema.pre('save', async function hashPassword() {
 
 userSchema.methods.toSafeJSON = function toSafeJSON() {
   const user = this.toObject();
-  delete user.password;
-  delete user.__v;
-  return user;
+  const fields = [
+    '_id', 'firstName', 'lastName', 'email', 'phone', 'role', 'isActive',
+    'mustChangePassword', 'createdAt',
+  ];
+  if (user.role === 'customer' || user.addresses?.length) fields.push('addresses');
+  if (user.role === 'staff' || user.role === 'admin') fields.push('adminId', 'permissions', 'staffRole', 'lastLoginAt');
+  return Object.fromEntries(fields.filter((key) => user[key] !== undefined).map((key) => [key, user[key]]));
 };
 
 export default mongoose.model('User', userSchema);

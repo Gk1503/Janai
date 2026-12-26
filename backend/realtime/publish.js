@@ -82,5 +82,5 @@ export function publishLiveEvent(event) {
 }
 
 export function __flushLiveEventsForTests() {
-  return Promise.allSettled([...inFlight]);
+  return Promise.allSettled(inFlight);
 }

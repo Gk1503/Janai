@@ -50,7 +50,8 @@ export function queueSms(userId, { to, body, deviceId }) {
   return getMessage(userId, id);
 }
 
-const publicFields = 'id, device_id, direction, address, body, status, error, created_at, updated_at';
+// Only device polling needs outbound content, which may contain a login code.
+const publicFields = "id, device_id, direction, address, CASE WHEN direction = 'out' THEN '[hidden]' ELSE body END AS body, status, error, created_at, updated_at";
 
 export function getMessage(userId, id) {
   return db.prepare(`SELECT ${publicFields} FROM messages WHERE id = ? AND user_id = ?`).get(id, userId);

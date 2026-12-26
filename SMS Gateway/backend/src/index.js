@@ -6,6 +6,11 @@ import { ApiError, requeueStale } from './messages.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', (_req, res) => res.json({ ok: true }));

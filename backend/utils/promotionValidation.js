@@ -26,7 +26,7 @@ function validBanner(value, max = MAX_BANNER_LENGTH) {
   if (value === '') return true;
   if (typeof value !== 'string') return false;
   if (value.startsWith('data:image/')) return /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) && value.length <= max;
-  return value.length <= 500 && (value.startsWith('/') || /^https:\/\//.test(value));
+  return value.length <= 500 && (value.startsWith('/') || value.startsWith('https://'));
 }
 
 // Validates a complete promotion (create, or an update merged over the stored values). Returns

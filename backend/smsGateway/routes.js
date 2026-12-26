@@ -44,14 +44,18 @@ dashboard.post('/auth/login', rateLimit({ perMinute: 20 }), async (req, res) => 
 dashboard.use(requireUser);
 
 dashboard.get('/me', async (req, res) => {
-  const u = await GatewayUser.findById(req.userId).select('-_id email webhook_url webhook_secret').lean();
+  const u = await GatewayUser.findById(req.userId).select('-_id webhook_url').lean();
   res.json(u);
 });
 
 dashboard.put('/webhook', async (req, res) => {
+  const secret = req.body?.secret;
+  if (secret !== undefined && (typeof secret !== 'string' || !/^[a-f0-9]{64}$/i.test(secret))) {
+    throw new ApiError(400, 'Use a 64-character hexadecimal signing secret.');
+  }
   const url = req.body?.url ? String(req.body.url).trim() : null;
   if (url && !/^https?:\/\//i.test(url)) throw new ApiError(400, 'webhook url must start with http:// or https://');
-  await GatewayUser.updateOne({ _id: req.userId }, { webhook_url: url });
+  await GatewayUser.updateOne({ _id: req.userId }, { webhook_url: url, ...(secret && { webhook_secret: secret }) });
   res.json({ ok: true });
 });
 
@@ -124,9 +128,13 @@ publicApi.post('/otp/send', async (req, res) => {
   const recent = await Otp.findOne({ user_id: req.userId, phone }).sort({ created_at: -1 }).lean();
   if (recent && Date.now() - recent.created_at < 30_000) throw new ApiError(429, 'wait 30 seconds before requesting another code');
 
-  const length = Math.min(8, Math.max(4, Number(req.body?.length) || 6));
+  const length = Number(req.body?.length ?? 6);
+  if (!Number.isInteger(length) || length < 4 || length > 8) {
+    throw new ApiError(400, 'OTP length must be an integer from 4 to 8');
+  }
   const code = String(crypto.randomInt(0, 10 ** length)).padStart(length, '0');
   const template = String(req.body?.message || 'Your verification code is {code}. It expires in 5 minutes.');
+  if (!template.includes('{code}')) throw new ApiError(400, 'message must contain {code}');
   const id = crypto.randomUUID();
   const msg = await queueSms(req.userId, { to: phone, body: template.replace('{code}', code), deviceId: req.body?.device_id });
   await Otp.create({
